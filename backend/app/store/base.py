@@ -1,0 +1,138 @@
+"""The persistence seam. Two implementations: MemoryStore and SupabaseStore.
+
+Every method that touches money or identity is one atomic step. Callers never
+read-then-write across two calls.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Optional, Protocol, runtime_checkable
+
+from ..metering import Balance, Entitlement
+from ..models import (
+    DebitResult,
+    NotificationMeta,
+    ReferralSummary,
+    RotateResult,
+    TransactionUpdate,
+    User,
+)
+
+
+class StoreError(Exception):
+    """The store could not complete the operation (network, constraint, missing user).
+
+    `transient` marks failures worth one retry (network error, 5xx).
+    """
+
+    def __init__(self, message: str, *, transient: bool = False) -> None:
+        super().__init__(message)
+        self.transient = transient
+
+
+# claim_referral statuses
+CLAIM_OK = "ok"
+CLAIM_INVALID_CODE = "invalid_code"
+CLAIM_OWN_CODE = "own_code"
+CLAIM_ALREADY = "already_claimed"
+CLAIM_WINDOW_CLOSED = "window_closed"
+
+# upsert_session statuses
+SESSION_OK = "ok"
+SESSION_FORBIDDEN = "forbidden"
+
+# apply_transaction statuses
+TX_APPLIED = "applied"
+TX_DUPLICATE = "duplicate"
+
+MAX_SESSIONS_LISTED = 500
+
+
+@runtime_checkable
+class Store(Protocol):
+    def now(self) -> datetime: ...
+
+    # ---- identity
+    async def device_sign_in(self, install_hash: str, platform: str, app_version: str) -> User:
+        """Create or return the anonymous user for this install."""
+
+    async def apple_sign_in(
+        self, install_hash: str, apple_sub: str, email: Optional[str], name: Optional[str]
+    ) -> User:
+        """Upgrade the install's anonymous user in place, or merge it into the existing Apple user."""
+
+    async def get_user(self, user_id: str) -> Optional[User]: ...
+
+    async def delete_user(self, user_id: str) -> None:
+        """Delete user, sessions, tokens, feedback. Ledger rows stay, user id nulled."""
+
+    # ---- refresh tokens (hashed)
+    async def insert_refresh_token(
+        self, *, token_hash: str, user_id: str, install_hash: str, family_id: str, expires_at: datetime
+    ) -> None: ...
+
+    async def rotate_refresh_token(
+        self, *, old_hash: str, new_hash: str, new_expires_at: datetime
+    ) -> RotateResult:
+        """Atomically consume `old_hash` and store `new_hash` in the same family.
+
+        Presenting an already-used token revokes the whole family.
+        """
+
+    async def revoke_refresh_family(self, family_id: str) -> None: ...
+
+    # ---- usage ledger
+    async def get_balance(self, user_id: str, install_hash: str) -> Balance: ...
+
+    async def debit(
+        self, user_id: str, install_hash: str, seconds: int, idempotency_key: str
+    ) -> DebitResult:
+        """Charge up to `seconds` in spend order. Replays of a key change nothing."""
+
+    async def grant_bonus(
+        self, user_id: str, seconds: int, idempotency_key: str, reason: str
+    ) -> bool:
+        """Add bonus seconds. False when the key was already granted."""
+
+    # ---- entitlements
+    async def apply_transaction(
+        self,
+        tx: TransactionUpdate,
+        *,
+        user_id: Optional[str] = None,
+        notification: Optional[NotificationMeta] = None,
+    ) -> str:
+        """Upsert the entitlement for tx.original_transaction_id.
+
+        `user_id` set (verify/restore): the entitlement moves to that user.
+        `notification` set: recorded first; a repeated uuid returns TX_DUPLICATE
+        and changes nothing.
+        """
+
+    async def record_notification(self, notification: NotificationMeta) -> bool:
+        """Remember a notification that needs no entitlement change. False if seen before."""
+
+    async def list_entitlements(self, user_id: str) -> list[Entitlement]: ...
+
+    # ---- saved sessions
+    async def list_sessions(self, user_id: str, since: Optional[datetime]) -> list[dict[str, Any]]: ...
+
+    async def upsert_session(self, user_id: str, session: dict[str, Any]) -> str: ...
+
+    async def delete_session(self, user_id: str, session_id: str) -> None: ...
+
+    async def delete_all_sessions(self, user_id: str) -> None: ...
+
+    # ---- referrals
+    async def referral_summary(self, user_id: str, install_hash: str) -> ReferralSummary: ...
+
+    async def claim_referral(self, user_id: str, install_hash: str, code: str) -> str: ...
+
+    # ---- feedback
+    async def add_feedback(
+        self, user_id: str, message: str, email: Optional[str], context: Any
+    ) -> bool:
+        """Store feedback. False when the user is over the daily limit."""
+
+    async def aclose(self) -> None: ...

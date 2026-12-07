@@ -1,0 +1,13 @@
+.DS_Store
+xcuserdata/
+DerivedData/
+build/
+*.xcuserstate
+.env
+.env.*
+!.env.example
+__pycache__/
+.venv/
+*.pyc
+backend/certs/*.cer
+backend/certs/*.p8

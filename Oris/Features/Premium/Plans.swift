@@ -1,0 +1,673 @@
+import StoreKit
+import SwiftUI
+
+// MARK: - Plans
+
+/// A way to pay for Oris. Prices here are the fallback; the App Store's own
+/// prices replace them once products load.
+struct OrisPlan: Identifiable, Hashable {
+    let id: String
+    let badge: String
+    let name: String
+    let pitch: String
+    let price: String
+    let period: String
+    let fineprint: String
+    let saving: String?
+
+    static let all: [OrisPlan] = [
+        OrisPlan(
+            id: "annual", badge: "BEST VALUE", name: "Annual",
+            pitch: "A year of conversations, for less than a coffee a month.",
+            price: "$4.99", period: "/ month", fineprint: "$59.99 billed yearly", saving: "SAVE 44%"
+        ),
+        OrisPlan(
+            id: "monthly", badge: "FLEXIBLE", name: "Monthly",
+            pitch: "Everything in Premium, one month at a time.",
+            price: "$8.99", period: "/ month", fineprint: "Cancel anytime", saving: nil
+        ),
+        OrisPlan(
+            id: "trip", badge: "ONE TRIP", name: "Trip Pass",
+            pitch: "A week of Premium for the trip you’re about to take.",
+            price: "$4.99", period: "/ week", fineprint: "Cancel anytime", saving: nil
+        ),
+    ]
+}
+
+// MARK: - Plans page
+
+/// Oris Premium, sold on what it does for people. Behind the glass,
+/// strangers in four cities talk in their own languages and understand each
+/// other; in front, the places Oris fits into a life, the plans, and the
+/// research. One call to action, pinned, always in reach.
+struct PlansView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    @Environment(SubscriptionStore.self) private var store
+    @State private var selected: String
+    @State private var notice: Notice?
+    @State private var scrolled: CGFloat = 0
+
+    private struct Notice { let title: String; let message: String }
+    /// Shown on its own (from the minutes sheet) or pushed (from Profile).
+    var showsClose = true
+
+    init(initial: String? = nil, showsClose: Bool = true) {
+        _selected = State(initialValue: initial ?? OrisPlan.all[0].id)
+        self.showsClose = showsClose
+    }
+
+    private var plan: OrisPlan { OrisPlan.all.first { $0.id == selected } ?? OrisPlan.all[0] }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                // A window onto the conversation behind.
+                Color.clear.frame(height: 352)
+
+                hero
+                    .padding(.horizontal, OrisTheme.gutter)
+                    .padding(.bottom, 30)
+
+                sectionTitle("WHERE IT CHANGES THINGS")
+                UseCaseCarousel()
+                    .padding(.bottom, 34)
+
+                VStack(spacing: 26) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        sectionTitle("CHOOSE YOUR PLAN", padded: false)
+                        plates
+                    }
+                    included
+                    ResearchCard()
+                    legal
+                }
+                .padding(.horizontal, OrisTheme.gutter)
+                .padding(.bottom, 24)
+            }
+        }
+        .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top
+        } action: { _, offset in
+            scrolled = offset
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { topBar }
+        .safeAreaInset(edge: .bottom, spacing: 0) { checkout }
+        .background { StoryBackdrop(focus: min(1, max(0, scrolled / 300))) }
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .sensoryFeedback(.selection, trigger: selected)
+        .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+            Button("OK") { notice = nil }
+        } message: {
+            Text(notice?.message ?? "")
+        }
+        .task { if store.products.isEmpty { await store.load() } }
+    }
+
+    // MARK: Top
+
+    private var topBar: some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: showsClose ? "xmark" : "chevron.backward")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(OrisTheme.ink)
+                    .frame(width: 42, height: 42)
+                    .glassEffect(.regular.interactive(), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(showsClose ? "Close" : "Back")
+            Spacer()
+            Button {
+                Task {
+                    await store.restore()
+                    notice = store.isPremium
+                        ? Notice(title: "You’re Premium", message: "Your subscription is active on this iPhone.")
+                        : Notice(title: "Nothing to restore", message: store.lastError ?? "No active Oris subscription was found for this Apple Account.")
+                }
+            } label: {
+                Text("Restore")
+                    .font(.orisLabel(.subheadline, weight: .semibold))
+                    .foregroundStyle(OrisTheme.ink)
+                    .padding(.horizontal, 16)
+                    .frame(height: 42)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, OrisTheme.gutter)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+        .background {
+            // Content scrolling up softens away under the buttons.
+            let ground = StoryBackdrop.ground(scheme == .dark)
+            LinearGradient(stops: [.init(color: ground.opacity(0.95), location: 0.55), .init(color: ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .opacity(min(1, max(0, (scrolled - 260) / 120)))
+                .allowsHitTesting(false)
+        }
+    }
+
+    // MARK: Hero
+
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("ORIS PREMIUM")
+                .font(.oris(11, weight: .bold, relativeTo: .caption2))
+                .tracking(2)
+                .foregroundStyle(OrisTheme.violet)
+            Text("Say yes to every\nconversation.")
+                .font(.orisDisplay(.largeTitle, weight: .light))
+                .foregroundStyle(OrisTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Ten hours of live interpreting every month, for the trips, friendships and work that used to stop at hello.")
+                .font(.orisLabel(.body, weight: .regular))
+                .foregroundStyle(OrisTheme.graphite)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func sectionTitle(_ text: String, padded: Bool = true) -> some View {
+        Text(text)
+            .font(.oris(11, weight: .bold, relativeTo: .caption2))
+            .tracking(1.6)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, padded ? OrisTheme.gutter : 0)
+            .padding(.bottom, padded ? 12 : 0)
+    }
+
+    // MARK: Plates
+
+    private var plates: some View {
+        VStack(spacing: 10) {
+            ForEach(OrisPlan.all) { option in
+                PlanPlate(plan: option, price: storePrice(option) ?? option.price, isSelected: option.id == selected) {
+                    withAnimation(.spring(duration: 0.4, bounce: 0.3)) { selected = option.id }
+                }
+            }
+        }
+    }
+
+    // MARK: Included
+
+    private var included: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("EVERY PLAN INCLUDES")
+                .font(.oris(11, weight: .bold, relativeTo: .caption2))
+                .tracking(1.6)
+                .foregroundStyle(.secondary)
+            feature("clock", "Ten hours of interpreting", "Refilled every month. Trip Pass gives three hours for the week.")
+            feature("captions.bubble", "Live subtitles", "Read every word as they say it, in your language.")
+            feature("globe", "18 languages, both ways", "Switch pairs mid-trip. No downloads to manage.")
+            feature("text.page", "Saved sessions", "Every conversation kept as a transcript you can search.")
+            feature("speaker.wave.2", "Read aloud", "Your words spoken in their language, in a natural voice.")
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 28, style: .continuous))
+    }
+
+    private func feature(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(OrisTheme.ink)
+                .frame(width: 24)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.orisLabel(.subheadline, weight: .bold))
+                    .foregroundStyle(OrisTheme.ink)
+                Text(detail)
+                    .font(.orisLabel(.footnote, weight: .regular))
+                    .foregroundStyle(OrisTheme.graphite)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What App Review asks for on a subscription page: what renews, when,
+    /// how to cancel, and links to the terms and privacy policy.
+    private var legal: some View {
+        VStack(spacing: 10) {
+            Text("Payment is charged to your Apple Account at confirmation. The subscription renews automatically unless cancelled at least 24 hours before the end of the period. Manage or cancel anytime in Settings › Apple Account › Subscriptions.")
+                .font(.orisLabel(.caption2, weight: .regular))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            HStack(spacing: 18) {
+                Link("Terms", destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
+                Link("Privacy", destination: URL(string: "https://oris.app/privacy")!)
+                if store.isPremium {
+                    Button("Manage") {
+                        Task {
+                            guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+                            try? await AppStore.showManageSubscriptions(in: scene)
+                        }
+                    }
+                }
+            }
+            .font(.orisLabel(.footnote, weight: .semibold))
+            .foregroundStyle(OrisTheme.graphite)
+        }
+    }
+
+    /// The App Store's own price for the plan, in the user's currency.
+    private func storePrice(_ option: OrisPlan) -> String? {
+        guard let product = store.product(forPlan: option.id) else { return nil }
+        if option.id == "annual", let yearly = product.subscription, yearly.subscriptionPeriod.unit == .year {
+            // Round down to the cent, so $59.99 a year reads $4.99, never $5.00.
+            var monthly = product.price / 12, floored = Decimal()
+            NSDecimalRound(&floored, &monthly, 2, .down)
+            return floored.formatted(product.priceFormatStyle)
+        }
+        return product.displayPrice
+    }
+
+    private func buy() async {
+        switch await store.purchase(plan: plan.id) {
+        case .purchased:
+            notice = Notice(title: "Welcome to Premium", message: "Ten hours of interpreting are yours this month.")
+        case .pending:
+            notice = Notice(title: "Waiting for approval", message: "We’ll unlock Premium as soon as the App Store confirms it.")
+        case .cancelled:
+            if let error = store.lastError {
+                notice = Notice(title: "Couldn’t open the App Store", message: error)
+            }
+        }
+    }
+
+    // MARK: Checkout
+
+    private var checkout: some View {
+        VStack(spacing: 8) {
+            SlideToUpgrade(label: plan.id == "trip" ? "slide to get the pass" : "slide to go Premium", busy: store.isPurchasing) {
+                Task { await buy() }
+            }
+
+            Text(store.product(forPlan: plan.id).map { "\($0.displayPrice) \(plan.id == "annual" ? "billed yearly" : plan.id == "trip" ? "a week" : "a month") · Cancel anytime in Settings" } ?? "\(plan.fineprint) · Cancel anytime in Settings")
+                .font(.orisLabel(.caption, weight: .regular))
+                .foregroundStyle(OrisTheme.graphite)
+                .contentTransition(.opacity)
+        }
+        .animation(.smooth(duration: 0.3), value: plan.id)
+        .padding(.horizontal, OrisTheme.gutter)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
+        .background {
+            let ground = StoryBackdrop.ground(scheme == .dark)
+            LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.97), location: 0.32)], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+// MARK: - Plate
+
+/// One plan as a pane of glass: a steel selector, the name and what it's
+/// for, the price on the right. The chosen pane takes a violet tint.
+private struct PlanPlate: View {
+    let plan: OrisPlan
+    let price: String
+    let isSelected: Bool
+    var choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().fill(MicPlate.rimMetal)
+                    Circle().fill(OrisTheme.tile).padding(3)
+                    if isSelected {
+                        Circle()
+                            .fill(RadialGradient(colors: [Color(red: 0.95, green: 0.80, blue: 1.0), OrisTheme.violet], center: .center, startRadius: 0, endRadius: 8))
+                            .padding(6)
+                            .shadow(color: OrisTheme.violet, radius: 5)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .frame(width: 24, height: 24)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(plan.name)
+                            .font(.orisLabel(.body, weight: .bold))
+                            .foregroundStyle(OrisTheme.ink)
+                        Text(plan.badge)
+                            .font(.oris(9, weight: .bold, relativeTo: .caption2))
+                            .tracking(0.6)
+                            .foregroundStyle(Color(white: 0.12))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(MicPlate.rimMetal, in: .capsule)
+                    }
+                    Text(plan.pitch)
+                        .font(.orisLabel(.caption, weight: .regular))
+                        .foregroundStyle(OrisTheme.graphite)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 6)
+
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(price)
+                        .font(.oris(21, weight: .bold, relativeTo: .title3))
+                        .foregroundStyle(OrisTheme.ink)
+                    Text(plan.period)
+                        .font(.orisLabel(.caption, weight: .medium))
+                        .foregroundStyle(OrisTheme.graphite)
+                    if let saving = plan.saving {
+                        Text(saving)
+                            .font(.oris(10, weight: .bold, relativeTo: .caption2))
+                            .foregroundStyle(OrisTheme.violet)
+                            .padding(.top, 2)
+                    }
+                }
+            }
+            .padding(16)
+            .glassEffect(
+                isSelected ? .regular.tint(OrisTheme.violet.opacity(0.22)).interactive() : .regular.interactive(),
+                in: .rect(cornerRadius: 22, style: .continuous)
+            )
+            .overlay {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(OrisTheme.violet.opacity(0.6), lineWidth: 1.2)
+                }
+            }
+            .scaleEffect(isSelected ? 1 : 0.98)
+            .contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+// MARK: - Slide to upgrade
+
+/// iOS 6's slide to unlock, made into the checkout: a recessed track, a
+/// chrome knob with an arrow, and light sweeping across the words. Drag
+/// the knob to the end to buy; let go early and it springs home.
+private struct SlideToUpgrade: View {
+    let label: String
+    var busy = false
+    var onComplete: () -> Void
+
+    @State private var offset: CGFloat = 0
+    @State private var sweep = false
+    @State private var done = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private let knob = CGSize(width: 68, height: 52)
+    private let inset: CGFloat = 5
+
+    var body: some View {
+        GeometryReader { proxy in
+            let travel = proxy.size.width - knob.width - inset * 2
+            let progress = travel > 0 ? offset / travel : 0
+
+            ZStack(alignment: .leading) {
+                track
+
+                // The words, with light passing across them.
+                Text(label)
+                    .font(.orisDisplay(.title3, weight: .light))
+                    .foregroundStyle(.white.opacity(0.35))
+                    .overlay {
+                        LinearGradient(colors: [.clear, .white, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 90)
+                            .offset(x: sweep ? 170 : -170)
+                            .frame(maxWidth: .infinity)
+                            .mask(Text(label).font(.orisDisplay(.title3, weight: .light)).fixedSize())
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.leading, knob.width)
+                    .opacity(1 - progress * 1.6)
+
+                chromeKnob
+                    .offset(x: inset + offset)
+                    .gesture(
+                        DragGesture()
+                            .onChanged { value in
+                                offset = min(max(0, value.translation.width), travel)
+                            }
+                            .onEnded { _ in
+                                if offset > travel * 0.9 {
+                                    withAnimation(.spring(duration: 0.12, bounce: 0)) { offset = travel }
+                                    // The click lands as the knob seats at the end.
+                                    SlideSound.unlock()
+                                    done += 1
+                                    onComplete()
+                                } else {
+                                    withAnimation(.spring(duration: 0.45, bounce: 0)) { offset = 0 }
+                                }
+                            }
+                    )
+            }
+        }
+        .frame(height: knob.height + inset * 2)
+        .sensoryFeedback(.impact(weight: .medium), trigger: done)
+        .onChange(of: busy) { _, isBusy in
+            // Hold the knob home while Apple's sheet is up, then slide back.
+            if !isBusy { withAnimation(.spring(duration: 0.5, bounce: 0)) { offset = 0 } }
+        }
+        .task(id: done) {
+            // If the sheet never came up (no products), still return home.
+            try? await Task.sleep(for: .seconds(1.2))
+            if !busy { withAnimation(.spring(duration: 0.5, bounce: 0)) { offset = 0 } }
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) { sweep = true }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onComplete() }
+    }
+
+    /// Pressed into the surface: dark, with shade along the top edge and
+    /// a lip of light along the bottom.
+    private var track: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(LinearGradient(colors: [Color(white: 0.03), Color(white: 0.10)], startPoint: .top, endPoint: .bottom))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(colors: [.black.opacity(0.9), .white.opacity(0.22)], startPoint: .top, endPoint: .bottom),
+                        lineWidth: 1
+                    )
+            }
+            .shadow(color: .white.opacity(0.08), radius: 0, y: 1)
+    }
+
+    /// The iOS 6 knob: a white chrome key with a grey arrow pressed into it.
+    private var chromeKnob: some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(LinearGradient(
+                stops: [
+                    .init(color: .white, location: 0),
+                    .init(color: Color(white: 0.93), location: 0.48),
+                    .init(color: Color(white: 0.82), location: 0.52),
+                    .init(color: Color(white: 0.90), location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            ))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(LinearGradient(colors: [.white, Color(white: 0.55)], startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+            }
+            .overlay {
+                ZStack {
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 22, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .offset(y: 1)
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 22, weight: .heavy))
+                        .foregroundStyle(LinearGradient(colors: [Color(white: 0.62), Color(white: 0.42)], startPoint: .top, endPoint: .bottom))
+                }
+            }
+            .frame(width: knob.width, height: knob.height)
+            .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
+    }
+}
+
+// MARK: - Hero art
+
+enum PlansPalette {
+    static let brand = LinearGradient(
+        colors: [Color(red: 0.58, green: 0.34, blue: 1.0), Color(red: 0.95, green: 0.36, blue: 0.75)],
+        startPoint: .leading, endPoint: .trailing
+    )
+    static let button = LinearGradient(
+        colors: [Color(red: 0.36, green: 0.30, blue: 0.95), Color(red: 0.55, green: 0.28, blue: 0.95)],
+        startPoint: .leading, endPoint: .trailing
+    )
+    /// The colours that run round the call to action.
+    static let ring: [Color] = [
+        Color(red: 0.55, green: 0.40, blue: 1.0),
+        Color(red: 1.0, green: 0.42, blue: 0.78),
+        Color(red: 1.0, green: 0.70, blue: 0.35),
+        Color(red: 0.35, green: 0.85, blue: 1.0),
+        Color(red: 0.55, green: 0.40, blue: 1.0),
+    ]
+}
+
+/// Night sky into violet into the page, as one sweep.
+// MARK: - Bounce ring
+
+extension View {
+    /// AeroSIM's nudge: a colourful ring that springs in round the next
+    /// thing to tap, breathes out, and comes back, until it isn't needed.
+    func bounceRing(active: Bool, outset: CGFloat = 5) -> some View {
+        modifier(BounceRing(active: active, outset: outset))
+    }
+}
+
+private struct BounceRing: ViewModifier {
+    let active: Bool
+    let outset: CGFloat
+    @State private var level: Double = 0
+    @State private var loop: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                Capsule()
+                    .strokeBorder(AngularGradient(colors: PlansPalette.ring, center: .center), lineWidth: 2.5)
+                    .padding(-outset)
+                    .opacity(level)
+                    .scaleEffect(1 + 0.05 * (1 - level))
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: Color(red: 0.75, green: 0.40, blue: 1.0).opacity(0.45 * level), radius: 16, y: 4)
+            .onAppear { if active { start() } }
+            .onChange(of: active) { _, on in on ? start() : stop() }
+            .onDisappear { loop?.cancel() }
+    }
+
+    private func start() {
+        loop?.cancel()
+        guard !reduceMotion else {
+            withAnimation(.easeOut(duration: 0.2)) { level = 0.85 }
+            return
+        }
+        loop = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            while !Task.isCancelled {
+                withAnimation(.spring(duration: 0.45, bounce: 0.55)) { level = 1 }
+                try? await Task.sleep(for: .milliseconds(900))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeIn(duration: 0.6)) { level = 0.15 }
+                try? await Task.sleep(for: .milliseconds(900))
+            }
+        }
+    }
+
+    private func stop() {
+        loop?.cancel()
+        withAnimation(.easeOut(duration: 0.3)) { level = 0 }
+    }
+}
+
+// MARK: - Status bar (Profile)
+
+/// The plan you're on, as a bar: minutes left on a ring, the plan's name
+/// set large, a line on what Premium adds. Tap to see every plan.
+struct PremiumStatusBar: View {
+    let usage: UsageMeter
+    /// False in a build with no server: there are no cloud minutes to show.
+    var connected = true
+    @Environment(\.colorScheme) private var scheme
+    @State private var grown = false
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle().stroke(OrisTheme.ink.opacity(0.10), lineWidth: 5)
+                Circle()
+                    .trim(from: 0, to: grown ? usage.standardFraction : 0)
+                    .stroke(AngularGradient(colors: PlansPalette.ring, center: .center), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: -3) {
+                    Text(connected ? "\(usage.standardMinutesLeft)" : "∞")
+                        .font(.oris(19, weight: .bold, relativeTo: .title3))
+                        .monospacedDigit()
+                    Text(connected ? "min" : "device")
+                        .font(.orisLabel(.caption2, weight: .bold))
+                        .foregroundStyle(.secondary)
+                }
+                .foregroundStyle(OrisTheme.ink)
+            }
+            .frame(width: 62, height: 62)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(usage.planName.uppercased())
+                    .font(.system(size: 40, weight: .heavy))
+                    .fontWidth(.compressed)
+                    .foregroundStyle(OrisTheme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(usage.isPremium ? "Every accent, every language" : "Premium: 10 hours a month")
+                    .font(.orisLabel(.footnote, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 4) {
+                Text("Plans")
+                Image(systemName: "chevron.forward")
+            }
+            .font(.orisLabel(.footnote, weight: .bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(PlansPalette.brand, in: .capsule)
+        }
+        .padding(16)
+        .background {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(scheme == .dark ? Color(red: 0.17, green: 0.17, blue: 0.18) : .white)
+                .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.12), radius: 12, y: 5)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06), lineWidth: 0.75)
+        }
+        .onAppear {
+            withAnimation(.spring(duration: 1.1, bounce: 0.15).delay(0.2)) { grown = true }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(usage.planName) plan, \(usage.standardMinutesLeft) minutes left. See plans")
+    }
+}

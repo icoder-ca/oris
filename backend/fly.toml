@@ -1,0 +1,43 @@
+# Fly.io configuration for the Oris API.
+# Nothing here creates resources by itself; see README "Deploy" for the steps.
+
+app = "oris-api"
+primary_region = "yyz"
+kill_signal = "SIGTERM"
+kill_timeout = "30s"   # > uvicorn's --timeout-graceful-shutdown (20 s)
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  ENV = "prod"
+  STORE = "supabase"
+  ENGINE = "soniox"
+  APPSTORE_ENV = "production"
+  LOG_LEVEL = "INFO"
+  # Secrets (AUTH_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+  # SONIOX_API_KEY, APPSTORE_APPLE_ID) are set with `fly secrets set`, not here.
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"     # live WebSocket streams must not be stopped
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

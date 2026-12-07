@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest==9.2.0
+pytest-asyncio==1.5.0
+# Only for the optional Postgres parity tests (see README, "SQL parity tests").
+psycopg[binary]==3.3.9

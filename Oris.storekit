@@ -1,0 +1,109 @@
+{
+  "appPolicies": {
+    "eula": "",
+    "policies": [
+      {
+        "locale": "en_US",
+        "policyText": "",
+        "policyURL": ""
+      }
+    ]
+  },
+  "identifier": "055C4054-D443-43BC-824A-767ABD5BF579",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_applicationInternalID": "6740000000",
+    "_developerTeamID": "ZL5B4KL736",
+    "_failTransactionsEnabled": false,
+    "_lastSynchronizedDate": 0,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [
+    {
+      "id": "21000001",
+      "localizations": [
+        {
+          "description": "Oris Premium",
+          "displayName": "Oris Premium",
+          "locale": "en_US"
+        }
+      ],
+      "name": "Oris Premium",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "59.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "10000111",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "10 hours of interpreting every month, billed yearly",
+              "displayName": "Oris Premium Annual",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.xectalabs.oris.premium.annual",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Annual",
+          "subscriptionGroupID": "21000001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "8.99",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "10000222",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "10 hours of interpreting every month",
+              "displayName": "Oris Premium Monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.xectalabs.oris.premium.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Monthly",
+          "subscriptionGroupID": "21000001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "4.99",
+          "familyShareable": false,
+          "groupNumber": 3,
+          "internalID": "10000333",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "3 hours of interpreting for one week",
+              "displayName": "Oris Trip Pass",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.xectalabs.oris.premium.trip",
+          "recurringSubscriptionPeriod": "P1W",
+          "referenceName": "Trip Pass",
+          "subscriptionGroupID": "21000001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}
