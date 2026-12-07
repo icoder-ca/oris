@@ -83,6 +83,7 @@ final class InterpretViewModel {
     private var silentFor = 0
     private var resetTask: Task<Void, Never>?
 
+    private let captions = CaptionActivity()
     private var listenTask: Task<Void, Never>?
     private var clockTask: Task<Void, Never>?
     private var firstTurnOfSession = 0
@@ -127,6 +128,7 @@ final class InterpretViewModel {
         pendingLimit = nil
         startedAt = .now
         firstTurnOfSession = turns.count
+        captions.start(pair: pair)
 
         let stream = engine.events(for: pair, mode: mode)
         listenTask = Task { [weak self] in
@@ -187,6 +189,7 @@ final class InterpretViewModel {
         isFinishing = false
         preparing = nil
         lowBalance = nil
+        captions.end()
         // The allowance ran out mid-conversation: say so once the mic is down.
         if let pendingLimit {
             prompt = pendingLimit
@@ -250,11 +253,13 @@ final class InterpretViewModel {
                 turns[index].source = source
                 turns[index].translation = translation
             }
+            captions.show(turns[index])
         case .turnEnded(let id):
             guard let index = turns.lastIndex(where: { $0.id == id }) else { return }
             withAnimation(.smooth(duration: 0.25)) {
                 turns[index].isFinal = true
             }
+            captions.show(turns[index])
             if autoSpeak { speak(turns[index]) }
         case .notice(let notice):
             handle(notice)

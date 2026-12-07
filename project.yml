@@ -10,10 +10,15 @@ targets:
     platform: iOS
     sources:
       - Oris
+      - Shared
+    dependencies:
+      - target: OrisCaptions
     info:
       path: Oris/Resources/Info.plist
       properties:
         OrisAPIBase: $(ORIS_API_BASE)
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [audio]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     entitlements:
@@ -53,6 +58,30 @@ targets:
           "ORIS_API_BASE[sdk=iphonesimulator*]": "http:/$()/127.0.0.1:8787"
           "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": "$(inherited) $(PLATFORM_DIR)/Developer/Library/Frameworks"
           "OTHER_LDFLAGS[sdk=iphonesimulator*]": "$(inherited) -weak_framework StoreKitTest"
+  OrisCaptions:
+    type: app-extension
+    platform: iOS
+    sources:
+      - OrisCaptions
+      - Shared
+    info:
+      path: OrisCaptions/Info.plist
+      properties:
+        CFBundleDisplayName: Oris Captions
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xectalabs.oris.captions
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: "6.0"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        TARGETED_DEVICE_FAMILY: "1"
+        DEVELOPMENT_TEAM: ZL5B4KL736
+        SKIP_INSTALL: YES
 
 fileGroups:
   - Oris.storekit

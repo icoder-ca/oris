@@ -17,7 +17,7 @@ final class LiveInterpreterEngine: InterpreterEngine {
     private let audio = AudioCapture()
     private let heard = OnDeviceStream.Heard(.you)
 
-    static let engineKey = "oris.engine"
+    static let engineKey = OrisModel.key
 
     init(api: OrisAPI, usage: UsageMeter) {
         self.api = api
@@ -34,7 +34,9 @@ final class LiveInterpreterEngine: InterpreterEngine {
     }
 
     func events(for pair: LanguagePair, mode: InterpretMode) -> AsyncStream<InterpreterEvent> {
-        let onDeviceOnly = UserDefaults.standard.string(forKey: Self.engineKey) == "device"
+        let model = OrisModel.current
+        let onDeviceOnly = model == .device
+        let engineName = model.isAvailable ? (model.serverName ?? "auto") : "auto"
         let tone = UserDefaults.standard.string(forKey: "oris.tone") ?? "Natural"
         let wantsCloud = !onDeviceOnly && api.isConfigured && (usage.remainingSeconds > 0 || !usage.isLive)
         heard.speaker = .you
@@ -54,7 +56,7 @@ final class LiveInterpreterEngine: InterpreterEngine {
                 if wantsCloud {
                     do {
                         let socket = try await api.interpretSocket()
-                        switch await CloudStream.run(socket: socket, pair: pair, mode: mode, tone: tone, audio: audio, file: file, into: continuation) {
+                        switch await CloudStream.run(socket: socket, pair: pair, mode: mode, tone: tone, engine: engineName, audio: audio, file: file, into: continuation) {
                         case .finished: return
                         case .unavailable(let why): cloudProblem = why
                         case .limited(let code, let resetsAt): limit = (code, resetsAt)

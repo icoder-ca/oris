@@ -119,7 +119,9 @@ struct TopBar: View {
             MeterChip {
                 showUsage = true
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
+            ModelChip()
+            Spacer(minLength: 8)
             Button {
                 showProfile = true
             } label: {

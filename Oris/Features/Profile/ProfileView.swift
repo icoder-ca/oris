@@ -69,12 +69,13 @@ struct ProfileView: View {
 
                     section("Interpreter") {
                         Menu {
-                            Picker("Engine", selection: $engine) {
-                                Text("Automatic (cloud when it’s better)").tag("auto")
-                                Text("On device only (free, private)").tag("device")
+                            Picker("Model", selection: $engine) {
+                                ForEach(OrisModel.allCases.filter(\.isAvailable)) { model in
+                                    Text(verbatim: "\(model.emoji) \(model.name)").tag(model.rawValue)
+                                }
                             }
                         } label: {
-                            ProfileTile(emoji: engine == "device" ? "📱" : "✨", title: "Engine", detail: engine == "device" ? "On device only" : "Automatic", indicator: .menu)
+                            ProfileTile(emoji: (OrisModel(rawValue: engine) ?? .auto).emoji, title: "Model", detail: (OrisModel(rawValue: engine) ?? .auto).name, indicator: .menu)
                         }
                         Menu {
                             Picker("Translation style", selection: $tone) {

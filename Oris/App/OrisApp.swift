@@ -93,6 +93,8 @@ enum AppTab: Hashable {
 @Observable
 final class AppRouter {
     var tab: AppTab = .interpret
+    /// The model picker is up: the app behind blurs and falls back.
+    var pickingModel = false
 }
 
 struct RootView: View {
@@ -116,6 +118,15 @@ struct RootView: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewSearchActivation(.searchTabSelection)
+        // 3D Touch feel: the app sinks back and blurs under the picker.
+        .scaleEffect(router.pickingModel ? 0.94 : 1)
+        .blur(radius: router.pickingModel ? 10 : 0)
+        .overlay {
+            if router.pickingModel {
+                ModelPickerOverlay()
+                    .transition(.opacity)
+            }
+        }
         .preferredColorScheme(appearance.scheme)
         #if DEBUG
         .fullScreenCover(isPresented: $debugPlans) { PlansView() }

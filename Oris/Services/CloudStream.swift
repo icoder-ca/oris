@@ -33,6 +33,7 @@ nonisolated enum CloudStream {
         pair: LanguagePair,
         mode: InterpretMode,
         tone: String,
+        engine: String,
         audio: AudioCapture,
         file: URL?,
         into continuation: AsyncStream<InterpreterEvent>.Continuation
@@ -49,7 +50,7 @@ nonisolated enum CloudStream {
         // 1. Say what we want.
         let start: [String: Any] = [
             "type": "start", "source": pair.source.id, "target": pair.target.id,
-            "mode": mode.rawValue, "tone": tone, "client_session_id": UUID().uuidString.lowercased(),
+            "mode": mode.rawValue, "tone": tone, "engine": engine, "client_session_id": UUID().uuidString.lowercased(),
             "audio": ["format": "pcm_s16le", "sample_rate": 16_000, "channels": 1],
         ]
         guard let payload = try? JSONSerialization.data(withJSONObject: start),
