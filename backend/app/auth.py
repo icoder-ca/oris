@@ -46,6 +46,10 @@ class AuthError(Exception):
         self.reason = reason
 
 
+class AuthUnavailable(AuthError):
+    """Verification could not be attempted (e.g. Apple's key server is unreachable)."""
+
+
 # ======================================================================= our tokens
 
 
@@ -219,7 +223,7 @@ class AppleIdentityProvider:
                 if jwk.get("kty") == "RSA" and jwk.get("kid"):
                     keys[jwk["kid"]] = jwt.PyJWK(jwk).key
         except Exception as exc:  # noqa: BLE001 - network, JSON, key parsing
-            raise AuthError(f"could not load Apple keys: {type(exc).__name__}") from exc
+            raise AuthUnavailable(f"could not load Apple keys: {type(exc).__name__}") from exc
         self._keys = keys
         self._fetched_at = self._clock()
 

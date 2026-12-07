@@ -371,7 +371,8 @@ def test_relay_reports_a_vendor_failure_as_engine_unavailable(make_app):
         with env.client.websocket_connect("/v1/interpret", headers=user.headers) as ws:
             ws.send_text(start_message())
             recv(ws)
-            send_audio(ws, 1)
+            send_audio(ws, 0.5)  # under a second, so no debit races with the failure
             messages, code = drain(ws)
         assert code == 4500
         assert [(m["type"], m.get("code")) for m in messages] == [("error", "engine_unavailable"), ("ended", None)]
+        assert messages[-1] == {"type": "ended", "seconds": 0, "remaining_seconds": 2100}

@@ -297,6 +297,15 @@ async def test_apple_provider_fails_closed_when_keys_cannot_be_fetched(clock, ap
         await provider.verify(apple.token(clock()), nonce=RAW_NONCE)
 
 
+def test_apple_sign_in_is_503_not_401_when_apple_keys_are_unreachable(make_app, apple, clock):
+    async def broken() -> dict:
+        raise OSError("network down")
+
+    env = make_app(apple_jwks_fetcher=broken)
+    resp = env.client.post("/v1/auth/apple", json=apple_body(apple, clock(), str(uuid.uuid4())))
+    assert resp.status_code == 503 and resp.json()["error"]["code"] == "unavailable"
+
+
 def test_token_service_needs_a_secret(env):
     with pytest.raises(ValueError):
         TokenService("", env.store)

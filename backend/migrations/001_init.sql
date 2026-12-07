@@ -1172,7 +1172,16 @@ begin
                 execute format('revoke all on table public.%I from %I', v_tbl, v_role);
             end if;
         end loop;
+        -- Supabase grants these by default; stated here so the migration
+        -- does not depend on project defaults.
+        if exists (select 1 from pg_roles where rolname = 'service_role') then
+            execute format('grant all on table public.%I to service_role', v_tbl);
+        end if;
     end loop;
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+        -- usage_ledger.id is an identity column backed by a sequence
+        execute 'grant usage, select on all sequences in schema public to service_role';
+    end if;
 
     for v_fn in
         select p.oid::regprocedure

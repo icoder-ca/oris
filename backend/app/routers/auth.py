@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .. import errors
-from ..auth import AuthError, TokenPair
+from ..auth import AuthError, AuthUnavailable, TokenPair
 from ..deps import AppContext, Principal, current_principal, get_ctx, rate_limit
 from ..models import User, hash_install
 
@@ -57,6 +57,9 @@ async def device(body: DeviceBody, ctx: AppContext = Depends(get_ctx)) -> dict:
 async def apple(body: AppleBody, ctx: AppContext = Depends(get_ctx)) -> dict:
     try:
         identity = await ctx.identity["apple"].verify(body.identity_token, nonce=body.nonce)
+    except AuthUnavailable as exc:
+        log.warning("apple sign-in unavailable", extra={"reason": exc.reason})
+        raise errors.unavailable("Sign in with Apple is temporarily unavailable.") from None
     except AuthError as exc:
         log.info("apple sign-in rejected", extra={"reason": exc.reason})
         raise errors.unauthorized("The Apple identity token could not be verified.") from None

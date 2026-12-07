@@ -22,7 +22,6 @@ from app.store import MemoryStore, StoreError
 from .conftest import (
     BYTES_PER_SECOND,
     FRAME,
-    Closed,
     drain,
     of_type,
     read_until,
