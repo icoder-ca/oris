@@ -2,7 +2,7 @@
 
     uvicorn --factory app.main:create_app        # settings from the environment
 
-Tests call `create_app(settings, store=..., engine=...)` to inject fakes.
+Tests call `create_app(settings, store=..., engine=..., llm=...)` to inject fakes.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from .config import Settings
 from .deps import AppContext
 from .engines import InterpreterEngine, build_registry
 from .errors import ApiError, error_body
+from .llm import LLM, build_llm
 from .logs import configure_logging, request_id_var
 from .ratelimit import RateLimiter
 from .relay import Relay
@@ -116,6 +117,7 @@ def create_app(
     monotonic: Callable[[], float] = time.monotonic,
     watchdog_interval: float = 0.5,
     setup_logging: Optional[bool] = None,
+    llm: Optional[LLM] = None,
 ) -> FastAPI:
     from_env = settings is None
     settings = settings or Settings()
@@ -142,8 +144,10 @@ def create_app(
         jwks_fetcher=apple_jwks_fetcher or fetch_apple_jwks,
     )
     engines = build_registry(settings, engine)
+    llm = llm if llm is not None else build_llm(settings)
     relay = Relay(
-        settings, store, tokens, engines, monotonic=monotonic, watchdog_interval=watchdog_interval
+        settings, store, tokens, engines, monotonic=monotonic, watchdog_interval=watchdog_interval,
+        llm=llm,
     )
     ctx = AppContext(
         settings=settings,
@@ -157,7 +161,10 @@ def create_app(
             "auth": RateLimiter(settings.rate_auth_per_minute, 60, monotonic),
             "feedback": RateLimiter(settings.rate_feedback_per_minute, 60, monotonic),
             "referral": RateLimiter(settings.rate_referral_per_minute, 60, monotonic),
+            # paid plans: clarifications per user per hour (free users have a fixed allowance)
+            "clarify": RateLimiter(settings.clarify_per_hour, 3600, monotonic),
         },
+        llm=llm,
     )
 
     @asynccontextmanager
@@ -169,12 +176,16 @@ def create_app(
                 "env": settings.env,
                 "store": settings.store,
                 "engine": engines.default,
+                "engines": [e["id"] for e in engines.available()],
+                "llm": llm.name if llm is not None else "none",
                 "appstore_env": settings.appstore_env,
             },
         )
         yield
         await relay.aclose()  # streams being torn down still write their final debit
         await engines.aclose()
+        if llm is not None:
+            await llm.aclose()
         await store.aclose()
 
     app = FastAPI(
@@ -204,6 +215,7 @@ _STATUS_CODES = {
     404: "not_found",
     405: "method_not_allowed",
     413: "too_large",
+    402: "premium_required",
     429: "rate_limited",
 }
 

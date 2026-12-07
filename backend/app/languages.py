@@ -10,6 +10,7 @@ _CATALOG = [
     ("es", "Spanish", "Español"),
     ("fr", "French", "Français"),
     ("zh", "Chinese", "中文"),
+    ("yue", "Cantonese", "廣東話"),
     ("hi", "Hindi", "हिन्दी"),
     ("tr", "Turkish", "Türkçe"),
     ("de", "German", "Deutsch"),

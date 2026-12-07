@@ -1,6 +1,7 @@
 """Supabase (Postgres) Store.
 
 Every method is one call to a Postgres function from migrations/001_init.sql
+(or 002_v1_1.sql)
 through PostgREST (`POST {SUPABASE_URL}/rest/v1/rpc/<function>`) with the
 service-role key, so each step is one transaction. There is no business
 logic here: only argument and result mapping.
@@ -427,6 +428,33 @@ class SupabaseStore:
                 },
             )
         )
+
+    # ------------------------------------------------------------------- clarify
+
+    async def clarify_free_remaining(self, user_id: str, install_hash: str) -> int:
+        return int(
+            await self._rpc(
+                "oris_clarify_free_remaining",
+                {
+                    "p_user_id": user_id,
+                    "p_install_hash": install_hash,
+                    "p_limit": self.config.clarify_free_total,
+                },
+                retry=True,
+            )
+        )
+
+    async def use_free_clarify(self, user_id: str, install_hash: str) -> Optional[int]:
+        row = await self._rpc(
+            "oris_use_free_clarify",
+            {
+                "p_user_id": user_id,
+                "p_install_hash": install_hash,
+                "p_limit": self.config.clarify_free_total,
+                "p_now": self._p_now(),
+            },
+        )
+        return int(row["remaining"]) if row["used"] else None
 
     async def aclose(self) -> None:
         close = getattr(self._rpc_impl, "aclose", None)

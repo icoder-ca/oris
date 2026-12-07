@@ -144,3 +144,64 @@ rate limited to 5 a day per user.
 ## Health
 
 `GET /healthz` → `{"ok": true, "version": "...", "engine": "soniox|mock"}`.
+
+---
+
+# v1.1 additions
+
+All additive: a v1 client keeps working unchanged.
+
+## Stream start: new optional fields
+
+```
+{"type":"start", ..., "engine":"auto|soniox|qwen", "hints":["Oris","Dr. Okafor"], "target":"auto"}
+```
+- `engine`: the model the person picked. `auto` (default) lets the routing
+  table choose (qwen for pairs touching zh, yue, ja, ko when qwen is
+  configured, else the default). A named engine that is not configured, or
+  does not support the pair, falls back to the default engine; `ready.engine`
+  always reports what is actually used. `qwen` requires a paid plan; free
+  users asking for it get the default engine.
+- `hints`: custom vocabulary (names, places, product terms). Max 100
+  entries, 60 characters each; extras are dropped silently. Passed to the
+  engine as context.
+- `target: "auto"`: the other person's language is unknown. `source` must
+  be a real language. The engine identifies the other language from the
+  first non-`source` speech, then the server sends
+  `{"type":"detected","language":"ja"}` once and uses it as the target for
+  the rest of the stream. Until then `them` turns carry their detected
+  `from`, and `you` turns have an empty translation with `to:"auto"`.
+  Engines that cannot do this answer `error`/`unsupported_pair`.
+
+## Turn: refined pass
+
+`turn` gains `"refined": true|false` (default false). After a turn is final
+the server may run a fast language-model pass that fixes obvious
+mis-hearings using the last few turns as context, and re-send the same turn
+id with `final: true, refined: true` and corrected `source`/`translation`.
+It never delays the live turn, is skipped when nothing changes, is not
+billed as audio, and is dropped if it takes longer than 4 s. Enabled for
+paid plans, and for free users while welcome seconds remain.
+
+## Tap to clarify
+
+`POST /v1/clarify`
+`{action: "nuance|polite|casual|simpler", source, translation, from, to, context?: [{source, translation}] (max 6)}`
+→ `{text, note, free_remaining}`.
+- `nuance`: `text` is a 1-3 sentence plain explanation, in the `from`
+  language, of tone, formality or cultural meaning the listener should know;
+  `note` is null.
+- `polite` / `casual` / `simpler`: `text` is the translation rewritten in
+  the `to` language; `note` is one short line in the `from` language saying
+  what changed.
+Paid plans: unlimited within 60 an hour. Free: 3 in total per user and per
+install, then 402 `premium_required`. `free_remaining` is null for paid.
+`GET /v1/me` gains `clarify_free_remaining` (null for paid).
+Inputs are capped at 600 characters each.
+
+## Config
+
+`GET /v1/config` gains
+`engines: {default, available: [{id: "soniox|qwen", label, requires_paid}]}`
+and `features: {refine: bool, clarify: bool, auto_target: bool}` (true only
+when a language model / capable engine is configured).

@@ -1,7 +1,7 @@
 """One behaviour suite for every Store implementation.
 
 Always runs against MemoryStore. When ORIS_TEST_PG_DSN points at a Postgres
-with migrations/001_init.sql applied, the same tests also run against
+with migrations/001_init.sql and 002_v1_1.sql applied, the same tests also run against
 SupabaseStore talking to the real SQL functions (see README, "SQL parity
 tests"), plus a randomized Memory-vs-SQL comparison at the bottom.
 """
@@ -561,6 +561,69 @@ async def test_feedback_daily_limit(h):
     h.clock.set(datetime(2026, 12, 7, 0, 0, tzinfo=UTC))
     assert await h.store.add_feedback(a.id, "new day", None, None) is True
     assert h.count("feedback", a.id) == 6
+
+
+# --------------------------------------------- tap to clarify (v1.1, 002 SQL)
+
+
+async def test_free_clarify_allowance_is_three_per_user_and_per_install(h):
+    a = await h.store.device_sign_in(I1, "ios", "1.0")
+    assert await h.store.clarify_free_remaining(a.id, I1) == 3
+    assert [await h.store.use_free_clarify(a.id, I1) for _ in range(4)] == [2, 1, 0, None]
+    assert await h.store.clarify_free_remaining(a.id, I1) == 0
+    assert h.count("clarify_uses") == 3  # the refused one wrote nothing
+
+    # the same user on another install: the user's own use counts there too
+    assert await h.store.clarify_free_remaining(a.id, I2) == 0
+    assert await h.store.use_free_clarify(a.id, I2) is None
+    # another user on the first install: the install's use counts
+    b = await h.store.apple_sign_in(I3, "apple-sub-b", None, None)
+    assert await h.store.clarify_free_remaining(b.id, I3) == 3
+    assert await h.store.clarify_free_remaining(b.id, I1) == 0
+    # the larger "used" figure wins: b used 1 elsewhere, install 2 has seen 0
+    assert await h.store.use_free_clarify(b.id, I3) == 2
+    assert await h.store.clarify_free_remaining(b.id, I2) == 2
+
+
+async def test_free_clarify_use_survives_account_deletion_and_merge(h):
+    anon = await h.store.device_sign_in(I1, "ios", "1.0")
+    assert await h.store.use_free_clarify(anon.id, I1) == 2
+    assert await h.store.use_free_clarify(anon.id, I1) == 1
+    await h.store.delete_user(anon.id)
+    assert h.count("clarify_uses") == 2 and h.count("clarify_uses", anon.id) == 0  # kept, anonymised
+    again = await h.store.device_sign_in(I1, "ios", "1.0")
+    assert again.id != anon.id and await h.store.clarify_free_remaining(again.id, I1) == 1
+
+    # signing in to an existing Apple account: the anonymous user's uses stay with the install
+    existing = await h.store.apple_sign_in(I2, "apple-sub-1", None, None)
+    assert await h.store.use_free_clarify(again.id, I1) == 0
+    merged = await h.store.apple_sign_in(I1, "apple-sub-1", None, None)
+    assert merged.id == existing.id
+    assert await h.store.clarify_free_remaining(merged.id, I1) == 0  # this install is used up
+    assert await h.store.clarify_free_remaining(merged.id, I2) == 3  # the account itself used none
+
+    # upgrading an anonymous user in place keeps its uses (same user id)
+    fresh = await h.store.device_sign_in(I3, "ios", "1.0")
+    assert await h.store.use_free_clarify(fresh.id, I3) == 2
+    upgraded = await h.store.apple_sign_in(I3, "apple-sub-2", None, None)
+    assert upgraded.id == fresh.id and await h.store.clarify_free_remaining(upgraded.id, "elsewhere") == 2
+
+
+async def test_free_clarify_limit_is_configurable_and_unknown_users_are_errors(clock):
+    for kind in KINDS:
+        harness = Harness(kind, clock, StoreConfig(clarify_free_total=1))
+        try:
+            user = await harness.store.device_sign_in(I1, "ios", "1.0")
+            assert await harness.store.clarify_free_remaining(user.id, I1) == 1
+            assert await harness.store.use_free_clarify(user.id, I1) == 0
+            assert await harness.store.use_free_clarify(user.id, I1) is None
+            ghost = str(uuid.uuid4())
+            with pytest.raises(StoreError):
+                await harness.store.clarify_free_remaining(ghost, I1)
+            with pytest.raises(StoreError):
+                await harness.store.use_free_clarify(ghost, I1)
+        finally:
+            await harness.close()
 
 
 # ---------------------------------------------- Memory vs SQL, randomized

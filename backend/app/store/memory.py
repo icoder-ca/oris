@@ -1,7 +1,8 @@
 """In-memory Store for tests and local dev.
 
-It is the reference implementation: `migrations/001_init.sql` mirrors every
-method here as a Postgres function with the same name prefixed `oris_`.
+It is the reference implementation: `migrations/001_init.sql` (and
+`002_v1_1.sql` for the clarify allowance) mirror every method here as a
+Postgres function with the same name prefixed `oris_`.
 All methods run without awaiting, so each one is atomic on the event loop.
 """
 
@@ -70,6 +71,7 @@ class MemoryStore:
         self.sessions: dict[str, dict[str, Any]] = {}
         self.referral_claims: list[dict[str, Any]] = []
         self.feedback: list[dict[str, Any]] = []
+        self.clarify_uses: list[dict[str, Any]] = []
 
     def now(self) -> datetime:
         return self.clock()
@@ -204,6 +206,9 @@ class MemoryStore:
                 claim["claimer_user_id"] = None
             if claim["referrer_user_id"] == user_id:
                 claim["referrer_user_id"] = None
+        for use in self.clarify_uses:  # kept with the install hash, like the ledger
+            if use["user_id"] == user_id:
+                use["user_id"] = None
 
     async def get_user(self, user_id: str) -> Optional[User]:
         return self.users.get(user_id)
@@ -542,6 +547,27 @@ class MemoryStore:
             }
         )
         return True
+
+    # ------------------------------------------------------------------- clarify
+
+    def _clarify_left(self, user_id: str, install_hash: str) -> int:
+        if user_id not in self.users:
+            raise StoreError("user_not_found")
+        by_user = sum(1 for u in self.clarify_uses if u["user_id"] == user_id)
+        by_install = sum(1 for u in self.clarify_uses if u["install_hash"] == install_hash)
+        return max(0, self.config.clarify_free_total - max(by_user, by_install))
+
+    async def clarify_free_remaining(self, user_id: str, install_hash: str) -> int:
+        return self._clarify_left(user_id, install_hash)
+
+    async def use_free_clarify(self, user_id: str, install_hash: str) -> Optional[int]:
+        left = self._clarify_left(user_id, install_hash)
+        if left <= 0:
+            return None
+        self.clarify_uses.append(
+            {"user_id": user_id, "install_hash": install_hash, "created_at": self.now()}
+        )
+        return left - 1
 
     async def aclose(self) -> None:
         return None

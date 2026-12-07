@@ -17,17 +17,23 @@ TONES = ("Natural", "Formal", "Casual")
 SPEAKER_YOU = "you"
 SPEAKER_THEM = "them"
 
+# `target` when the other person's language is not known yet (v1.1). The
+# engine identifies it and reports it once with a `Detected` event.
+TARGET_AUTO = "auto"
+UNSUPPORTED_PAIR = "unsupported_pair"  # EngineError.code: this engine cannot serve the request
+
 
 @dataclass(frozen=True)
 class StreamParams:
     source: str  # the user's language
-    target: str  # the other person's language
+    target: str  # the other person's language, or "auto" (TARGET_AUTO)
     mode: str = MODE_CONVERSATION  # conversation | listen
     tone: str = "Natural"  # Natural | Formal | Casual
     sample_rate: int = 16000
     channels: int = 1
     stream_id: str = ""
     plan: str = "free"
+    hints: tuple[str, ...] = ()  # custom vocabulary (names, places, product terms)
 
 
 @dataclass(frozen=True)
@@ -60,7 +66,17 @@ class SpeechActivity:
     """Somebody is speaking. Resets the relay's idle timer."""
 
 
-EngineEvent = Union[Turn, SpeechActivity]
+@dataclass(frozen=True)
+class Detected:
+    """`target` was "auto" and the engine has identified the other language.
+
+    Sent at most once per stream. Turns after it use `language` as the target.
+    """
+
+    language: str
+
+
+EngineEvent = Union[Turn, SpeechActivity, Detected]
 
 
 class EngineError(Exception):
@@ -89,6 +105,20 @@ class InterpreterEngine(Protocol):
     name: str
 
     async def open(self, params: StreamParams) -> EngineStream:
-        """Open a stream. Raises EngineError if the engine is unavailable."""
+        """Open a stream. Raises EngineError if the engine is unavailable
+        (code UNSUPPORTED_PAIR when it cannot serve these languages / this mode)."""
 
     async def aclose(self) -> None: ...
+
+    # Optional (see engine_supports): `supports(params) -> bool` says whether
+    # the engine can serve the pair and mode, so the registry can fall back
+    # before anything is opened. `auto_target = True` marks an engine that can
+    # identify an unknown target language.
+
+
+def engine_supports(engine: object, params: StreamParams) -> bool:
+    """An engine without a `supports` method serves everything except target "auto"."""
+    check = getattr(engine, "supports", None)
+    if check is not None:
+        return bool(check(params))
+    return params.target != TARGET_AUTO or bool(getattr(engine, "auto_target", False))

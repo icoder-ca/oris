@@ -27,9 +27,25 @@ documented shape (tests/fake_soniox.py). Doc pages used:
   https://docs.soniox.com/stt/rt/connection-keepalive
       {"type": "keepalive"} at least every 20 s while no audio is sent
   https://docs.soniox.com/stt/concepts/context
-      context {general: [{key, value}], text, terms, translation_terms}
+      context {general: [{key, value}], text, terms: [str],
+      translation_terms: [{source, target}]}; at most 8,000 tokens (about
+      10,000 characters) or the request fails with invalid_request.
+      v1.1 `hints` are sent as context.terms ("words and names to recognize
+      and spell as given").
   https://docs.soniox.com/stt/models
       current real-time model: stt-rt-v6
+  https://docs.soniox.com/stt/concepts/supported-languages
+      the 60 language codes below. Cantonese (yue) is not one of them.
+
+`target: "auto"` (v1.1) is NOT supported by this engine. What the docs allow:
+language identification plus `translation: {type: "one_way", target_language:
+source}` would transcribe the other person, tag their language and translate
+them into the user's language. But translating the user's own speech into the
+language that was just detected needs `two_way` with both languages named, the
+configuration is only described as the first message of a connection (nothing
+documents changing it mid-stream), and no documented value means "unknown" for
+language_a / language_b. One stream therefore cannot do it, so `supports()`
+says no and the registry answers `unsupported_pair` (or picks another engine).
 
 How tokens become turns (the protocol's whole-turn snapshots):
   * Final tokens arrive once and are appended; non-final tokens are replaced
@@ -67,6 +83,7 @@ from .base import (
     MODE_LISTEN,
     SPEAKER_THEM,
     SPEAKER_YOU,
+    UNSUPPORTED_PAIR,
     EngineError,
     EngineEvent,
     SpeechActivity,
@@ -79,6 +96,14 @@ log = logging.getLogger("oris.engine.soniox")
 DEFAULT_MODEL = "stt-rt-v6"
 END_TOKENS = frozenset({"<end>", "<fin>"})
 KEEPALIVE_AFTER_SECONDS = 5.0
+
+# https://docs.soniox.com/stt/concepts/supported-languages (December 2026)
+SONIOX_LANGUAGES = frozenset(
+    "af sq ar az eu be bn bs bg ca zh hr cs da nl en et fi fr gl de el gu he hi hu is id it ja "
+    "kn kk ko lv lt mk ms ml mr no fa pl pt pa ro ru sr sk sl es su sw sv tl ta te th tr uk ur "
+    "uz vi cy".split()
+)
+MAX_TERMS_CHARS = 6000  # hints share the 10,000-character context budget
 
 TONE_HINTS = {
     "Natural": "natural, everyday spoken language",
@@ -122,9 +147,24 @@ def build_config(params: StreamParams, model: str = DEFAULT_MODEL) -> dict[str, 
             ]
         },
     }
+    terms = context_terms(params.hints)
+    if terms:
+        config["context"]["terms"] = terms
     if params.stream_id:
         config["client_reference_id"] = params.stream_id
     return config
+
+
+def context_terms(hints: tuple[str, ...]) -> list[str]:
+    """The user's vocabulary as Soniox context terms, within the context size limit."""
+    terms: list[str] = []
+    used = 0
+    for hint in hints:
+        used += len(hint)
+        if used > MAX_TERMS_CHARS:
+            break
+        terms.append(hint)
+    return terms
 
 
 # ---------------------------------------------------------------- token -> turns
@@ -408,6 +448,10 @@ class SonioxStream:
 
 class SonioxEngine:
     name = "soniox"
+    auto_target = False  # see the module docstring
+
+    def supports(self, params: StreamParams) -> bool:
+        return params.source in SONIOX_LANGUAGES and params.target in SONIOX_LANGUAGES
 
     def __init__(
         self,
@@ -425,6 +469,8 @@ class SonioxEngine:
         self._open_timeout = open_timeout
 
     async def open(self, params: StreamParams) -> SonioxStream:
+        if not self.supports(params):
+            raise EngineError("soniox does not support this pair", code=UNSUPPORTED_PAIR)
         try:
             ws = await connect(
                 self._url,

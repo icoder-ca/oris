@@ -10,6 +10,7 @@ from .metering import Limits
 from .models import StoreConfig
 
 SONIOX_WS_URL = "wss://stt-rt.soniox.com/transcribe-websocket"
+ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages"
 APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys"
 MIN_AUTH_SECRET_LENGTH = 32
 
@@ -41,6 +42,26 @@ class Settings(BaseSettings):
     soniox_api_key: str = ""
     soniox_model: str = "stt-rt-v6"
     soniox_url: str = SONIOX_WS_URL
+    # Qwen live translate (Alibaba Cloud Model Studio). An extra engine, never
+    # the default: it is offered when both the key and the URL are set. The
+    # URL carries the workspace id, e.g.
+    # wss://<WorkspaceId>.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/realtime
+    qwen_api_key: str = ""
+    qwen_model: str = "qwen3.8-livetranslate-flash-realtime"
+    qwen_base_url: str = ""
+
+    # ---- language model (refined pass, tap to clarify)
+    llm: Literal["none", "mock", "anthropic"] = "none"
+    anthropic_api_key: str = ""
+    llm_model: str = "claude-haiku-5-5"
+    llm_effort: str = "low"  # output_config.effort; blank = the model's default
+    anthropic_url: str = ANTHROPIC_MESSAGES_URL
+    refine_timeout_seconds: float = 4.0  # a refined turn later than this is dropped
+    refine_flush_seconds: float = 1.0  # at stream end, how long an in-flight one may take
+    refine_context_turns: int = 4
+    clarify_free_total: int = 3
+    clarify_per_hour: int = 60
+    clarify_timeout_seconds: float = 12.0
 
     # ---- Apple
     apple_bundle_id: str = "com.xectalabs.oris"
@@ -100,6 +121,7 @@ class Settings(BaseSettings):
             referral_bonus_seconds=self.referral_bonus_seconds,
             referral_window_days=self.referral_window_days,
             feedback_per_day=self.feedback_per_day,
+            clarify_free_total=self.clarify_free_total,
         )
 
     @property
@@ -115,6 +137,13 @@ class Settings(BaseSettings):
             out.append("STORE=supabase needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY")
         if self.engine == "soniox" and not self.soniox_api_key:
             out.append("ENGINE=soniox needs SONIOX_API_KEY")
+        if self.qwen_api_key and not self.qwen_base_url:
+            out.append(
+                "QWEN_API_KEY needs QWEN_BASE_URL "
+                "(wss://<WorkspaceId>.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/realtime)"
+            )
+        if self.llm == "anthropic" and not self.anthropic_api_key:
+            out.append("LLM=anthropic needs ANTHROPIC_API_KEY")
         if self.appstore_env == "production" and self.appstore_apple_id is None:
             out.append("APPSTORE_ENV=production needs APPSTORE_APPLE_ID")
         if self.auth_secret and len(self.auth_secret) < MIN_AUTH_SECRET_LENGTH:
@@ -126,6 +155,8 @@ class Settings(BaseSettings):
                 out.append("ENV=prod needs STORE=supabase (the memory store forgets everything)")
             if self.engine == "mock":
                 out.append("ENV=prod must not run ENGINE=mock (it would bill for scripted text)")
+            if self.llm == "mock":
+                out.append("ENV=prod must not run LLM=mock (it would show made-up text)")
             if self.appstore_env == "xcode":
                 out.append(
                     "ENV=prod must not run APPSTORE_ENV=xcode (it accepts unsigned purchases)"

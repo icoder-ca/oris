@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from fastapi import Depends, Request
 
@@ -12,6 +12,7 @@ from .appstore import AppStoreVerifier
 from .auth import AuthError, IdentityProvider, TokenService
 from .config import Settings
 from .engines import EngineRegistry
+from .llm import LLM
 from .metering import Balance, Entitlement, entitlement_status, pick_display_entitlement
 from .models import User, iso
 from .ratelimit import RateLimiter
@@ -29,6 +30,7 @@ class AppContext:
     engines: EngineRegistry
     relay: Relay
     limiters: dict[str, RateLimiter] = field(default_factory=dict)
+    llm: Optional[LLM] = None  # None when LLM=none: refine and clarify are off
 
 
 @dataclass(frozen=True)
@@ -113,6 +115,13 @@ def plan_view(balance: Balance, entitlements: list[Entitlement], now) -> dict[st
         "expires_at": iso(ends),
         "status": status,
     }
+
+
+async def clarify_free_remaining(ctx: AppContext, principal: Principal, balance: Balance) -> Optional[int]:
+    """Free clarifications left; None for paid plans (they are not counted)."""
+    if balance.paid:
+        return None
+    return await ctx.store.clarify_free_remaining(principal.user.id, principal.install_hash)
 
 
 async def plan_and_usage(ctx: AppContext, principal: Principal) -> tuple[dict[str, Any], dict[str, Any]]:

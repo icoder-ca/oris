@@ -15,6 +15,13 @@ from typing import Mapping, Optional
 
 Route = tuple[str, str, str]
 
+# v1.1: what the client may ask for with `start.engine`, and the built-in rule
+# for "auto" when the table below has nothing to say.
+ENGINE_AUTO = "auto"
+PAID_ONLY_ENGINES = frozenset({"qwen"})
+QWEN_PREFERRED_LANGUAGES = frozenset({"zh", "yue", "ja", "ko"})
+ENGINE_LABELS = {"soniox": "Soniox", "qwen": "Qwen Live Translate", "mock": "Mock (dev)"}
+
 ROUTES: dict[Route, str] = {
     # ("en", "ja", "*"): "othervendor",
     # ("*", "*", "annual"): "premium-engine",
@@ -40,3 +47,8 @@ def resolve_engine_name(
         if name:
             return name
     return default
+
+
+def prefers_qwen(source: str, target: str) -> bool:
+    """`engine: auto` sends pairs touching Chinese, Cantonese, Japanese or Korean to qwen."""
+    return source in QWEN_PREFERRED_LANGUAGES or target in QWEN_PREFERRED_LANGUAGES

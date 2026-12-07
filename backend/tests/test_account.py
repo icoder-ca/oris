@@ -36,6 +36,7 @@ def test_me_for_a_new_user(env):
             "used_today_seconds": 0,
         },
         "referral": {"code": body["referral"]["code"], "claimed": 0, "bonus_seconds_each": 1800, "can_claim": True},
+        "clarify_free_remaining": 3,  # v1.1
     }
 
 
@@ -76,14 +77,21 @@ def test_config_is_public_and_complete(env):
     assert resp.status_code == 200
     body = resp.json()
     assert [lang["id"] for lang in body["languages"]] == [
-        "en", "ar", "ur", "es", "fr", "zh", "hi", "tr", "de", "pt", "ja", "ko", "id", "bn", "fa", "ru", "az", "af"]
+        "en", "ar", "ur", "es", "fr", "zh", "yue", "hi", "tr", "de", "pt", "ja", "ko", "id", "bn", "fa", "ru",
+        "az", "af"]  # v1.1 added yue
     assert all(set(lang) == {"id", "name", "native_name", "cloud"} and lang["cloud"] is True
                for lang in body["languages"])
     assert body["languages"][1] == {"id": "ar", "name": "Arabic", "native_name": "العربية", "cloud": True}
     assert body["limits"] == {"welcome_seconds": 1800, "daily_seconds": 300, "plan_seconds": 36000, "trip_seconds": 10800}
     assert body["min_app_version"] == "1.0.0"
-    assert body["engines"] == {"default": "mock"}
-    assert set(body) == {"languages", "limits", "min_app_version", "engines"}
+    # v1.1 added engines.available and features (both additive for a v1 client)
+    assert body["engines"]["default"] == "mock"
+    assert body["engines"] == {
+        "default": "mock",
+        "available": [{"id": "mock", "label": "Mock (dev)", "requires_paid": False}],
+    }
+    assert body["features"] == {"refine": False, "clarify": False, "auto_target": True}
+    assert set(body) == {"languages", "limits", "min_app_version", "engines", "features"}
 
 
 def test_healthz(env):

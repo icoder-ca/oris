@@ -21,6 +21,16 @@ receive loop stops reading the socket (TCP pushes back on the client); if the
 engine stays stuck the stream ends with 4500. Audio is never buffered without
 a bound.
 
+v1.1 (see PROTOCOL.md, "v1.1 additions"):
+  * `start.engine` picks the engine (with fallback), `start.hints` go to the
+    engine as vocabulary, `start.target` may be "auto" (`detected` message)
+  * refined pass: when a language model is configured, every final turn of an
+    eligible user (paid, or free with welcome seconds left) is checked in the
+    background; if the model changes it, the same turn id is sent again with
+    `final: true, refined: true`. It never blocks the event pump, is never
+    billed, is dropped after `refine_timeout_seconds`, and is cancelled when
+    the stream ends (one already in flight gets `refine_flush_seconds`).
+
 Nothing in this module logs audio, transcript text or tokens.
 """
 
@@ -31,7 +41,7 @@ import json
 import logging
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Optional
 
 from starlette.websockets import WebSocket, WebSocketState
@@ -42,16 +52,22 @@ from .engines import EngineRegistry
 from .engines.base import (
     MODE_CONVERSATION,
     MODES,
+    TARGET_AUTO,
     TONES,
+    UNSUPPORTED_PAIR,
+    Detected,
     EngineError,
     EngineStream,
     SpeechActivity,
     StreamParams,
     Turn,
 )
+from .engines.routing import ENGINE_AUTO
 from .languages import is_supported
+from .llm import LLM
 from .metering import BUCKET_WELCOME, Balance, limit_code
 from .models import User, iso
+from .refine import refine_turn, worth_refining
 from .store.base import Store
 
 log = logging.getLogger("oris.relay")
@@ -68,6 +84,11 @@ MAX_DEBIT_FAILURES = 4  # consecutive failed debits (with backoff) before the st
 FINAL_DEBIT_ATTEMPTS = 3  # tries for the closing debit before logging the seconds as unbilled
 ENQUEUE_TIMEOUT_SECONDS = 5.0
 SEND_TIMEOUT_SECONDS = 10.0
+MAX_HINTS = 100
+MAX_HINT_CHARS = 60
+MAX_ENGINE_NAME_CHARS = 32
+REFINE_CONCURRENCY = 2  # model calls in flight per stream
+REFINE_HISTORY = 8  # final turns remembered per stream (context for the model)
 
 _FINISH = object()  # audio queue: no more audio
 _STOP = object()  # outbox: writer should exit
@@ -101,6 +122,27 @@ class StartRequest:
     client_session_id: Optional[str]
     sample_rate: int
     channels: int
+    engine: str = ENGINE_AUTO  # v1.1: auto | an engine name
+    hints: tuple[str, ...] = ()  # v1.1: custom vocabulary
+
+
+def parse_hints(value: Any) -> tuple[str, ...]:
+    """Up to 100 terms of up to 60 characters. Everything else is dropped
+    silently (PROTOCOL.md): non-strings, blanks, duplicates, over-long terms
+    (a truncated name would be a wrong name) and anything past the 100th."""
+    if not isinstance(value, list):
+        return ()
+    hints: list[str] = []
+    for item in value:
+        if not isinstance(item, str):
+            continue
+        term = " ".join(item.split())
+        if not term or len(term) > MAX_HINT_CHARS or term in hints:
+            continue
+        hints.append(term)
+        if len(hints) >= MAX_HINTS:
+            break
+    return tuple(hints)
 
 
 def parse_start(text: Optional[str]) -> StartRequest:
@@ -117,7 +159,8 @@ def parse_start(text: Optional[str]) -> StartRequest:
     source, target = msg.get("source"), msg.get("target")
     if not isinstance(source, str) or not isinstance(target, str):
         raise StartError("bad_request", "source and target are required.")
-    if not is_supported(source) or not is_supported(target):
+    # v1.1: target "auto" = the other language is unknown; source must be real
+    if not is_supported(source) or not (is_supported(target) or target == TARGET_AUTO):
         raise StartError("unsupported_pair", "That language pair is not supported.")
     if source == target:
         raise StartError("unsupported_pair", "source and target must be different languages.")
@@ -148,7 +191,17 @@ def parse_start(text: Optional[str]) -> StartRequest:
     if isinstance(channels, bool) or channels != 1:
         raise StartError("bad_request", "audio.channels must be 1.")
 
-    return StartRequest(source, target, mode, tone, client_session_id, int(sample_rate), 1)
+    engine = msg.get("engine", ENGINE_AUTO)
+    if engine is None:
+        engine = ENGINE_AUTO
+    if not isinstance(engine, str) or len(engine) > MAX_ENGINE_NAME_CHARS:
+        raise StartError("bad_request", "engine must be auto or an engine name.")
+    engine = engine.strip().lower() or ENGINE_AUTO
+
+    return StartRequest(
+        source, target, mode, tone, client_session_id, int(sample_rate), 1,
+        engine=engine, hints=parse_hints(msg.get("hints")),
+    )
 
 
 class Relay:
@@ -163,11 +216,13 @@ class Relay:
         *,
         monotonic: Callable[[], float] = time.monotonic,
         watchdog_interval: float = 0.5,
+        llm: Optional[LLM] = None,
     ) -> None:
         self.settings = settings
         self.store = store
         self.tokens = tokens
         self.engines = engines
+        self.llm = llm  # None: no refined pass
         self.monotonic = monotonic
         self.watchdog_interval = watchdog_interval
         self._closers: set[asyncio.Future] = set()
@@ -256,20 +311,29 @@ class Relay:
                     CLOSE_LIMIT,
                 )
                 return
-            engine = self.engines.resolve(start.source, start.target, balance.plan)
-            engine_stream = await engine.open(
-                StreamParams(
-                    source=start.source,
-                    target=start.target,
-                    mode=start.mode,
-                    tone=start.tone,
-                    sample_rate=start.sample_rate,
-                    channels=start.channels,
-                    stream_id=stream_id,
-                    plan=balance.plan,
-                )
+            params = StreamParams(
+                source=start.source,
+                target=start.target,
+                mode=start.mode,
+                tone=start.tone,
+                sample_rate=start.sample_rate,
+                channels=start.channels,
+                stream_id=stream_id,
+                plan=balance.plan,
+                hints=start.hints,
             )
-        except EngineError:
+            engine = self.engines.select(params, start.engine)
+            engine_stream = await engine.open(params)
+        except EngineError as exc:
+            if exc.code == UNSUPPORTED_PAIR:
+                # no engine this user can use serves the pair (e.g. target "auto")
+                await self._reject(
+                    ws,
+                    {"type": "error", "code": "unsupported_pair",
+                     "message": "That language pair is not supported."},
+                    CLOSE_BAD_START,
+                )
+                return
             log.warning("interpret: engine unavailable", extra={"stream_id": stream_id})
             await self._reject(
                 ws,
@@ -339,6 +403,14 @@ class _Stream:
         self.in_grace = False
         self.grace_deadline = 0.0
 
+        # v1.1: target "auto" and the refined pass
+        self.detected: Optional[str] = None
+        self.finals: list[Turn] = []  # the last final turns, oldest first, newest text
+        self.refines: dict[str, asyncio.Task] = {}  # turn id -> model call in flight
+        self.refine_slots = asyncio.Semaphore(REFINE_CONCURRENCY)
+        self.refined = 0
+        self.refine_dropped = 0
+
         # engine state
         self.open_turns: set[str] = set()
         now = self.mono()
@@ -397,12 +469,19 @@ class _Stream:
                 if isinstance(event, SpeechActivity):
                     self.last_speech_at = self.mono()
                     continue
+                if isinstance(event, Detected):
+                    if self.start.target == TARGET_AUTO and self.detected is None:
+                        self.detected = event.language
+                        await self.send({"type": "detected", "language": event.language})
+                    continue
                 if isinstance(event, Turn):
                     if event.final:
                         self.open_turns.discard(event.id)
                     else:
                         self.open_turns.add(event.id)
                     await self.send(event.message())
+                    if event.final:
+                        self.on_final_turn(event)  # never waits: the model runs in the background
                     if self.in_grace and not self.open_turns:
                         self.finish("limit")  # the turn in progress has finished
         except EngineError:
@@ -427,6 +506,84 @@ class _Stream:
                 self.finish("max_duration")
             elif now - self.last_speech_at >= s.idle_timeout_seconds:
                 self.finish("idle")
+
+    # ------------------------------------------------------------ refined pass
+
+    def _refine_eligible(self) -> bool:
+        """Paid plans, and free users while welcome seconds remain."""
+        return self.balance.paid or self.balance.welcome_remaining > 0
+
+    def _remember(self, turn: Turn) -> None:
+        for index, known in enumerate(self.finals):
+            if known.id == turn.id:
+                self.finals[index] = turn
+                return
+        self.finals.append(turn)
+        del self.finals[:-REFINE_HISTORY]
+
+    def on_final_turn(self, turn: Turn) -> None:
+        """Remember the turn and, if allowed, start checking it. Returns at once."""
+        previous = self.refines.pop(turn.id, None)
+        if previous is not None:
+            previous.cancel()  # the engine sent this turn again: the old check is stale
+        context = [t for t in self.finals if t.id != turn.id][-self.settings.refine_context_turns :]
+        self._remember(turn)
+        if self.relay.llm is None or self.reason is not None:
+            return
+        if not self._refine_eligible() or not worth_refining(turn):
+            return
+        task = asyncio.create_task(self._refine(turn, context))
+        self.refines[turn.id] = task
+        task.add_done_callback(lambda done, turn_id=turn.id: self._refine_done(turn_id, done))
+
+    def _refine_done(self, turn_id: str, task: asyncio.Task) -> None:
+        if self.refines.get(turn_id) is task:
+            del self.refines[turn_id]
+        if not task.cancelled():
+            task.exception()  # _refine handles its own errors; never leave one unretrieved
+
+    async def _refine(self, turn: Turn, context: list[Turn]) -> None:
+        timeout = self.settings.refine_timeout_seconds
+        try:
+            result = await asyncio.wait_for(self._refine_call(turn, context, timeout), timeout)
+        except asyncio.TimeoutError:
+            self.refine_dropped += 1  # too late to be useful
+            return
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the live turn is already with the client
+            self.refine_dropped += 1
+            log.warning(
+                "interpret: refine failed",
+                extra={"stream_id": self.stream_id, "error": type(exc).__name__},
+            )
+            return
+        if result is None:
+            return  # nothing changed
+        if not any(known is turn for known in self.finals):
+            return  # the engine has replaced this turn meanwhile
+        refined = replace(turn, source=result[0], translation=result[1])
+        self._remember(refined)
+        self.refined += 1
+        message = refined.message()
+        message["refined"] = True
+        await self.send(message)
+
+    async def _refine_call(self, turn: Turn, context: list[Turn], timeout: float) -> Optional[tuple[str, str]]:
+        async with self.refine_slots:
+            return await refine_turn(self.relay.llm, turn, context, self.start.hints, timeout)
+
+    async def _settle_refines(self) -> None:
+        """Stream end: give checks already in flight a moment, cancel the rest."""
+        pending = list(self.refines.values())
+        if not pending:
+            return
+        graceful = self.reason in ("stop", "limit", "idle", "max_duration") and not self.client_gone
+        if graceful and self.settings.refine_flush_seconds > 0:
+            await asyncio.wait(pending, timeout=self.settings.refine_flush_seconds)
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
 
     # ---------------------------------------------------------------- metering
 
@@ -613,7 +770,8 @@ class _Stream:
             "interpret: started",
             extra={"stream_id": self.stream_id, "user_id": self.user.id, "engine": self.engine_name,
                    "plan": self.balance.plan, "source": self.start.source, "target": self.start.target,
-                   "mode": self.start.mode},
+                   "mode": self.start.mode, "engine_requested": self.start.engine,
+                   "hints": len(self.start.hints)},
         )
         try:
             await self.send(
@@ -663,6 +821,11 @@ class _Stream:
             await self.final_debit()
         except Exception:  # noqa: BLE001
             log.exception("interpret: final debit crashed", extra={"stream_id": self.stream_id})
+        try:
+            # after the debit (billing never waits for the model), before `ended`
+            await self._settle_refines()
+        except Exception:  # noqa: BLE001
+            log.exception("interpret: refine shutdown crashed", extra={"stream_id": self.stream_id})
 
         reason = self.reason or "gone"
         code, error = _ENDINGS.get(reason, (CLOSE_ENGINE, None))
@@ -699,6 +862,8 @@ class _Stream:
                 "billed_seconds": self.billed,
                 "audio_seconds": round(self.metered_bytes / self.bytes_per_second, 1),
                 "grace_seconds": round(self.grace_bytes / self.bytes_per_second, 1),
+                "refined_turns": self.refined,
+                "refine_dropped": self.refine_dropped,
                 "duration_seconds": round(self.mono() - self.started_at, 1),
             },
         )

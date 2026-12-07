@@ -84,7 +84,7 @@ def mono() -> FakeMonotonic:
 
 @pytest.fixture
 def make_app(clock: FakeClock, mono: FakeMonotonic):
-    """Factory: make_app(engine=..., store=..., **settings) -> namespace(client, store, settings, app)."""
+    """Factory: make_app(engine=..., store=..., llm=..., **settings) -> namespace(client, store, settings, app)."""
     opened: list[TestClient] = []
 
     def _make(
@@ -92,8 +92,11 @@ def make_app(clock: FakeClock, mono: FakeMonotonic):
         engine: Any = None,
         store: Any = None,
         apple_jwks_fetcher: Optional[Callable] = None,
+        llm: Any = None,
         **overrides: Any,
     ) -> SimpleNamespace:
+        if isinstance(llm, str):
+            overrides["llm"] = llm
         settings = make_settings(**overrides)
         the_store = store if store is not None else MemoryStore(settings.store_config, clock=clock)
         app = create_app(
@@ -103,6 +106,7 @@ def make_app(clock: FakeClock, mono: FakeMonotonic):
             apple_jwks_fetcher=apple_jwks_fetcher,
             monotonic=mono,
             watchdog_interval=0.01,
+            llm=None if isinstance(llm, str) else llm,  # a string is the LLM setting
         )
         client = TestClient(app)
         client.__enter__()

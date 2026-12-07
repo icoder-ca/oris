@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from app.engines.base import SpeechActivity, StreamParams, Turn
+from app.engines.base import Detected, SpeechActivity, StreamParams, Turn
 from app.engines.mock import PHRASES, MockEngine, MockLine, default_script
 from app.languages import LANGUAGE_IDS
 
@@ -94,3 +94,31 @@ async def test_backpressure_queue_is_bounded():
     await stream.aclose()
     feeder.cancel()
     await asyncio.gather(feeder, return_exceptions=True)
+
+
+async def test_auto_target_script_detects_after_the_first_them_turn_and_hints_are_ignored():
+    script = [MockLine("you", "good morning", "x x"), MockLine("them", "ねえ", "hello"),
+              MockLine("you", "thank you", "はい")]
+    params = StreamParams("en", "auto", stream_id="s", hints=("Oris",))
+    events = await run(MockEngine(script, loop=False), params, ticks=20)
+    seen = [(e.speaker, e.from_lang, e.to_lang, e.source, e.translation, e.final) if isinstance(e, Turn)
+            else e for e in events if not isinstance(e, SpeechActivity)]
+    assert seen == [
+        ("you", "en", "auto", "good", "", False),
+        ("you", "en", "auto", "good morning", "", False),
+        ("you", "en", "auto", "good morning", "", True),  # the other language is not known yet
+        ("them", "ja", "en", "ねえ", "", False),
+        ("them", "ja", "en", "ねえ", "hello", True),
+        Detected("ja"),
+        ("you", "en", "ja", "thank", "", False),
+        ("you", "en", "ja", "thank you", "", False),
+        ("you", "en", "ja", "thank you", "はい", True),
+    ]
+    same = await run(MockEngine(script, loop=False), StreamParams("en", "auto", stream_id="s"), ticks=20)
+    assert same == events  # hints change nothing
+
+    # cut short in the middle of their first turn: it is flushed, then announced
+    cut = await run(MockEngine([MockLine("them", "a b c", "x y z")]), StreamParams("fr", "auto", stream_id="s"), ticks=2)
+    assert [type(e).__name__ for e in cut][-2:] == ["Turn", "Detected"] and cut[-1] == Detected("ja")
+    fixed = await run(MockEngine(script, loop=False), StreamParams("en", "es", stream_id="s"), ticks=20)
+    assert not any(isinstance(e, Detected) for e in fixed)

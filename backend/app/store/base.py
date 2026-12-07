@@ -135,4 +135,13 @@ class Store(Protocol):
     ) -> bool:
         """Store feedback. False when the user is over the daily limit."""
 
+    # ---- tap to clarify (v1.1): the free allowance
+    async def clarify_free_remaining(self, user_id: str, install_hash: str) -> int:
+        """Free clarifications left: the configured total minus max(used by
+        this user, used by this install). Same rule as the welcome seconds."""
+
+    async def use_free_clarify(self, user_id: str, install_hash: str) -> Optional[int]:
+        """Atomically spend one free clarification. Returns how many are left
+        afterwards, or None (and records nothing) when none was left."""
+
     async def aclose(self) -> None: ...

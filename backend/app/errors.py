@@ -32,6 +32,10 @@ def forbidden(message: str, code: str = "forbidden") -> ApiError:
     return ApiError(403, code, message)
 
 
+def premium_required(message: str = "This needs a paid plan.") -> ApiError:
+    return ApiError(402, "premium_required", message)
+
+
 def not_found(message: str = "Not found.", code: str = "not_found") -> ApiError:
     return ApiError(404, code, message)
 

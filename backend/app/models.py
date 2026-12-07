@@ -68,6 +68,7 @@ class StoreConfig:
     referral_bonus_seconds: int = 1800
     referral_window_days: int = 14
     feedback_per_day: int = 5
+    clarify_free_total: int = 3
 
 
 @dataclass(frozen=True)

@@ -115,6 +115,33 @@ async def test_transient_failures_are_retried_once_only_for_repeatable_calls():
     assert len(seen) == 1
 
 
+async def test_clarify_allowance_rpcs():
+    store, seen = store_with(lambda r: httpx.Response(200, json=2))
+    assert await store.clarify_free_remaining(USER, "install-hash") == 2
+    assert str(seen[0].url) == f"{URL}/rest/v1/rpc/oris_clarify_free_remaining"
+    assert body(seen[0]) == {"p_user_id": USER, "p_install_hash": "install-hash", "p_limit": 3}
+
+    store, seen = store_with(lambda r: httpx.Response(200, json={"used": True, "remaining": 1}), clock=lambda: T0)
+    assert await store.use_free_clarify(USER, "install-hash") == 1
+    assert str(seen[0].url) == f"{URL}/rest/v1/rpc/oris_use_free_clarify"
+    assert body(seen[0]) == {"p_user_id": USER, "p_install_hash": "install-hash", "p_limit": 3,
+                             "p_now": "2026-12-06T12:00:00+00:00"}
+    store, _ = store_with(lambda r: httpx.Response(200, json={"used": False, "remaining": 0}))
+    assert await store.use_free_clarify(USER, "install-hash") is None
+
+    # spending is not repeatable: a network failure is not retried (it could spend two)
+    calls = []
+
+    def down(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        raise httpx.ConnectError("no route to host")
+
+    store, _ = store_with(down)
+    with pytest.raises(StoreError):
+        await store.use_free_clarify(USER, "install-hash")
+    assert len(calls) == 1
+
+
 def test_store_needs_credentials():
     with pytest.raises(ValueError):
         SupabaseStore("", "")

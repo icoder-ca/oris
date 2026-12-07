@@ -2,7 +2,7 @@
 directly, exactly as PostgREST would (named arguments, JSON result).
 
 Used by the store contract tests when ORIS_TEST_PG_DSN is set, so the SQL in
-migrations/001_init.sql is exercised by the same tests as MemoryStore.
+migrations/*.sql is exercised by the same tests as MemoryStore.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from app.store.base import StoreError
 
 JSON_PARAMS = frozenset({"p_tx", "p_notification", "p_session", "p_context"})
 TABLES = (
+    "clarify_uses",
     "feedback",
     "referral_claims",
     "sessions",

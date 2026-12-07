@@ -12,6 +12,12 @@ Timeline of one turn with N words, in ticks of `ms_per_word`:
     tick  N+2    the final snapshot (full source and translation)
     tick  N+3    gap, then the next line starts
 The translation trails the speech by one word until the turn is final.
+
+`target: "auto"` (v1.1): the other person speaks Japanese (English when the
+user's own language is Japanese). Until their first turn is final, "you"
+turns have an empty translation and `to: "auto"`; right after it the engine
+emits `Detected` and every later turn uses that language as the target.
+`hints` are accepted and ignored.
 """
 
 from __future__ import annotations
@@ -25,6 +31,8 @@ from .base import (
     MODE_LISTEN,
     SPEAKER_THEM,
     SPEAKER_YOU,
+    TARGET_AUTO,
+    Detected,
     EngineEvent,
     SpeechActivity,
     StreamParams,
@@ -69,6 +77,12 @@ PHRASES: dict[str, tuple[str, str, str, str]] = {
         "当然可以。一直往前走，在拐角处左转。",
         "谢谢。走到那里要多长时间？",
         "大约十分钟。祝你今天愉快！",
+    ),
+    "yue": (
+        "你好，可唔可以幫我搵火車站呀？",
+        "梗係得啦。一直行，喺轉角位轉左。",
+        "唔該晒。行過去要幾耐呀？",
+        "大約十分鐘。祝你有愉快嘅一日！",
     ),
     "hi": (
         "नमस्ते, क्या आप रेलवे स्टेशन ढूँढने में मेरी मदद कर सकते हैं?",
@@ -144,7 +158,9 @@ PHRASES: dict[str, tuple[str, str, str, str]] = {
     ),
 }
 
-_UNSPACED = frozenset({"zh", "ja"})  # written without spaces between words
+_UNSPACED = frozenset({"zh", "yue", "ja"})  # written without spaces between words
+AUTO_LANGUAGE = "ja"  # what `target: "auto"` detects...
+AUTO_LANGUAGE_FOR_JA = "en"  # ...unless the user's own language is Japanese
 _END = object()
 
 
@@ -164,9 +180,14 @@ def _pieces(text: str, lang: Optional[str]) -> tuple[list[str], str]:
     return text.split(), " "
 
 
+def auto_language(params: StreamParams) -> str:
+    return AUTO_LANGUAGE_FOR_JA if params.source == AUTO_LANGUAGE else AUTO_LANGUAGE
+
+
 def default_script(params: StreamParams) -> list[MockLine]:
     mine = PHRASES.get(params.source, PHRASES["en"])
-    theirs = PHRASES.get(params.target, PHRASES["en"])
+    target = auto_language(params) if params.target == TARGET_AUTO else params.target
+    theirs = PHRASES.get(target, PHRASES["en"])
     if params.mode == MODE_LISTEN:
         # only the other side is heard: every line is "them", into `source`
         return [MockLine(SPEAKER_THEM, theirs[i], mine[i]) for i in range(4)]
@@ -196,15 +217,31 @@ class MockStream:
         self._words_out = 0
         self._done = not self._script
         self._closed = False
+        # target "auto": None until the first "them" turn is final
+        self._auto = params.target == TARGET_AUTO
+        self._detected: Optional[str] = None
 
     # ---- script helpers
 
     def _langs(self, line: MockLine) -> tuple[str, str]:
+        target = self._params.target
+        if self._auto:
+            if line.speaker == SPEAKER_YOU:
+                target = self._detected or TARGET_AUTO  # not known yet: nothing to translate into
+            else:
+                target = self._detected or auto_language(self._params)
         if line.speaker == SPEAKER_YOU:
-            default = (self._params.source, self._params.target)
+            default = (self._params.source, target)
         else:
-            default = (self._params.target, self._params.source)
+            default = (target, self._params.source)
         return line.from_lang or default[0], line.to_lang or default[1]
+
+    def _detect(self, turn: Turn) -> list[EngineEvent]:
+        """After the first final "them" turn of an auto stream: announce its language."""
+        if not self._auto or self._detected is not None or turn.speaker != SPEAKER_THEM:
+            return []
+        self._detected = turn.from_lang
+        return [Detected(turn.from_lang)]
 
     def _new_turn_id(self) -> str:
         self._turn_no += 1
@@ -216,6 +253,8 @@ class MockStream:
         from_lang, to_lang = self._langs(line)
         src, src_join = _pieces(line.text, from_lang)
         dst, dst_join = _pieces(line.translation, to_lang)
+        if to_lang == TARGET_AUTO:
+            dst = []  # the other language is not known yet
         if final and words >= len(src):
             shown = len(dst)
         elif final:  # cut short by finish(): translate what was said
@@ -248,7 +287,7 @@ class MockStream:
             turn = self._snapshot(line, n_words, final=True)
             self._turn_id = None
             self._words_out = 0
-            return [turn]
+            return [turn, *self._detect(turn)]
         if self._step >= n_words + 3:
             self._line += 1
             self._step = 0
@@ -273,7 +312,10 @@ class MockStream:
         self._closed = True
         if self._turn_id is not None and self._words_out > 0:
             line = self._script[self._line % len(self._script)]
-            await self._queue.put(self._snapshot(line, self._words_out, final=True))
+            turn = self._snapshot(line, self._words_out, final=True)
+            await self._queue.put(turn)
+            for event in self._detect(turn):
+                await self._queue.put(event)
             self._turn_id = None
         await self._queue.put(_END)
 
@@ -296,6 +338,10 @@ class MockStream:
 
 class MockEngine:
     name = "mock"
+    auto_target = True
+
+    def supports(self, params: StreamParams) -> bool:
+        return True
 
     def __init__(
         self,
