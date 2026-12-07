@@ -86,6 +86,9 @@ struct ProfileView: View {
                         } label: {
                             ProfileTile(emoji: "💬", title: "Translation style", detail: tone, indicator: .menu)
                         }
+                        Button { sheet = .words } label: {
+                            ProfileTile(emoji: "🏷️", title: "My words", detail: Vocabulary.words.isEmpty ? "Names & terms" : "\(Vocabulary.words.count) saved")
+                        }
                         Button { model.autoSpeak.toggle() } label: {
                             ProfileTile(emoji: model.autoSpeak ? "🔊" : "🔇", title: "Read aloud", detail: model.autoSpeak ? "Every translation" : "Off", indicator: .toggle(model.autoSpeak))
                         }
@@ -166,6 +169,7 @@ struct ProfileView: View {
                 case .help: FeedbackSheet(kind: .help)
                 case .business: FeedbackSheet(kind: .business)
                 case .invite: InviteSheet()
+                case .words: VocabularySheet()
                 }
             }
             .offerCodeRedemption(isPresented: $redeeming) { _ in
@@ -291,7 +295,7 @@ struct ProfileView: View {
 }
 
 enum ProfileSheet: String, Identifiable {
-    case signIn, help, business, invite
+    case signIn, help, business, invite, words
     var id: String { rawValue }
 }
 

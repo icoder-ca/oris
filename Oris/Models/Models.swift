@@ -96,6 +96,8 @@ nonisolated struct Turn: Identifiable, Hashable, Sendable {
     var source: String
     var translation: String
     var isFinal: Bool
+    /// A second pass fixed a mis-hearing after the sentence finished.
+    var refined = false
 }
 
 nonisolated struct Session: Identifiable, Hashable, Sendable {

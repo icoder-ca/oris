@@ -198,6 +198,7 @@ struct TurnBubble: View {
     @Environment(InterpretViewModel.self) private var model
     let turn: Turn
     @State private var spoke = 0
+    @State private var clarifying = false
 
     private var mine: Bool { turn.speaker == .you }
 
@@ -222,6 +223,15 @@ struct TurnBubble: View {
                     ListeningDots(color: turn.speaker.color)
                         .padding(.leading, 2)
                         .transition(.opacity)
+                }
+                if turn.refined {
+                    // The second pass corrected a mis-hearing.
+                    Label("Polished", systemImage: "sparkles")
+                        .font(.orisLabel(.caption2, weight: .bold))
+                        .foregroundStyle(OrisTheme.violet)
+                        .labelStyle(.titleAndIcon)
+                        .padding(.leading, 4)
+                        .transition(.blurReplace)
                 }
                 Spacer(minLength: 0)
                 Text(turn.speaker.label)
@@ -269,6 +279,14 @@ struct TurnBubble: View {
             shape.strokeBorder(OrisTheme.ink.opacity(turn.isFinal ? 0.10 : 0.45), lineWidth: turn.isFinal ? 1 : 1.5)
         }
         .frame(maxWidth: 318)
+        .contentShape(shape)
+        .onTapGesture {
+            // A finished line opens for a closer look.
+            if turn.isFinal, !turn.translation.isEmpty { clarifying = true }
+        }
+        .sheet(isPresented: $clarifying) { ClarifySheet(turn: turn) }
+        .sensoryFeedback(.impact(weight: .light), trigger: clarifying)
+        .accessibilityHint(turn.isFinal ? "Opens nuance and rephrasing" : "")
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
     }
 }

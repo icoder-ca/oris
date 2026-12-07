@@ -83,6 +83,12 @@ nonisolated struct APIClaim: Codable, Sendable {
     let usage: APIUsage
 }
 
+nonisolated struct APIClarify: Codable, Sendable {
+    let text: String
+    var note: String?
+    var freeRemaining: Int?
+}
+
 nonisolated struct APISessions: Codable, Sendable {
     let sessions: [SessionRecord]
 }
@@ -217,6 +223,21 @@ final class OrisAPI {
         var body = ["message": message, "context": context]
         if let email, !email.isEmpty { body["email"] = email }
         try await sendVoid("POST", "/v1/feedback", body: body)
+    }
+
+    // MARK: Clarify
+
+    func clarify(action: String, turn: Turn, context: [Turn]) async throws -> APIClarify {
+        struct Line: Encodable { let source: String; let translation: String }
+        struct Body: Encodable {
+            let action: String, source: String, translation: String, from: String, to: String
+            let context: [Line]
+        }
+        return try await send("POST", "/v1/clarify", body: Body(
+            action: action, source: String(turn.source.prefix(600)), translation: String(turn.translation.prefix(600)),
+            from: turn.from.id, to: turn.to.id,
+            context: context.suffix(6).map { Line(source: String($0.source.prefix(600)), translation: String($0.translation.prefix(600))) }
+        ))
     }
 
     // MARK: Subscriptions

@@ -40,6 +40,7 @@ final class LiveInterpreterEngine: InterpreterEngine {
         let tone = UserDefaults.standard.string(forKey: "oris.tone") ?? "Natural"
         let wantsCloud = !onDeviceOnly && api.isConfigured && (usage.remainingSeconds > 0 || !usage.isLive)
         heard.speaker = .you
+        let hints = Vocabulary.words
         let api = api, audio = audio, heard = heard
         let file = Self.testFile
 
@@ -56,7 +57,7 @@ final class LiveInterpreterEngine: InterpreterEngine {
                 if wantsCloud {
                     do {
                         let socket = try await api.interpretSocket()
-                        switch await CloudStream.run(socket: socket, pair: pair, mode: mode, tone: tone, engine: engineName, audio: audio, file: file, into: continuation) {
+                        switch await CloudStream.run(socket: socket, pair: pair, mode: mode, tone: tone, engine: engineName, hints: hints, audio: audio, file: file, into: continuation) {
                         case .finished: return
                         case .unavailable(let why): cloudProblem = why
                         case .limited(let code, let resetsAt): limit = (code, resetsAt)
@@ -65,6 +66,16 @@ final class LiveInterpreterEngine: InterpreterEngine {
                         cloudProblem = error.localizedDescription
                     }
                     if Task.isCancelled { return }
+                }
+
+                // Working out an unknown language needs the cloud.
+                if pair.target.isAuto {
+                    if let limit {
+                        continuation.yield(.notice(.limit(code: limit.code, resetsAt: limit.resetsAt)))
+                    } else {
+                        continuation.yield(.notice(.unsupported("Auto-detect needs Oris cloud. \(cloudProblem ?? "Choose their language to carry on with the iPhone’s own models.")")))
+                    }
+                    return
                 }
 
                 switch await OnDeviceStream.support(for: pair, mode: mode) {

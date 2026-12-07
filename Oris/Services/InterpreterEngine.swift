@@ -12,6 +12,8 @@ nonisolated enum EngineKind: String, Sendable {
 /// Things an engine tells the interface that aren't words.
 nonisolated enum InterpreterNotice: Sendable, Equatable {
     case engine(EngineKind)
+    /// "They speak: Auto" has heard enough to know the language.
+    case detected(Language)
     /// Cloud seconds left, straight from the server.
     case usage(remaining: Int)
     case lowBalance(remaining: Int)
@@ -33,6 +35,8 @@ nonisolated enum InterpreterEvent: Sendable {
     case turnBegan(Turn)
     case turnUpdated(id: UUID, source: String, translation: String)
     case turnEnded(id: UUID)
+    /// A finished turn, corrected by the second pass.
+    case turnRefined(id: UUID, source: String, translation: String)
     case notice(InterpreterNotice)
 }
 

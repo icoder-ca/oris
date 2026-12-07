@@ -298,7 +298,12 @@ private struct LanguageFace: View {
                 .tracking(1.8)
                 .foregroundStyle(.secondary)
 
-            Sticker(language.flag, size: 50, tilt: 0, floats: true)
+            if language.isAuto {
+                AutoOrb(size: 62)
+                    .frame(height: 65)
+            } else {
+                Sticker(language.flag, size: 50, tilt: 0, floats: true)
+            }
 
             VStack(spacing: 2) {
                 HStack(spacing: 4) {

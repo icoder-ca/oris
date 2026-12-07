@@ -17,6 +17,17 @@ struct LanguagePickerSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
+                if side == .target, query.isEmpty {
+                    Button {
+                        model.setLanguage(.auto, for: .target)
+                        dismiss()
+                    } label: {
+                        AutoLanguageTile(isSelected: model.pair.target.isAuto)
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .padding(.horizontal, OrisTheme.gutter)
+                    .padding(.top, 6)
+                }
                 LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(results) { language in
                         Button {

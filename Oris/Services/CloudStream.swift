@@ -22,6 +22,8 @@ nonisolated enum CloudStream {
         var source: String?
         var translation: String?
         var `final`: Bool?
+        var refined: Bool?
+        var language: String?
         var remainingSeconds: Int?
         var code: String?
         var message: String?
@@ -34,6 +36,7 @@ nonisolated enum CloudStream {
         mode: InterpretMode,
         tone: String,
         engine: String,
+        hints: [String],
         audio: AudioCapture,
         file: URL?,
         into continuation: AsyncStream<InterpreterEvent>.Continuation
@@ -48,11 +51,12 @@ nonisolated enum CloudStream {
         }
 
         // 1. Say what we want.
-        let start: [String: Any] = [
+        var start: [String: Any] = [
             "type": "start", "source": pair.source.id, "target": pair.target.id,
             "mode": mode.rawValue, "tone": tone, "engine": engine, "client_session_id": UUID().uuidString.lowercased(),
             "audio": ["format": "pcm_s16le", "sample_rate": 16_000, "channels": 1],
         ]
+        if !hints.isEmpty { start["hints"] = hints }
         guard let payload = try? JSONSerialization.data(withJSONObject: start),
               let text = String(data: payload, encoding: .utf8) else { return .unavailable("bad start") }
         do {
@@ -127,8 +131,14 @@ nonisolated enum CloudStream {
             if began.insert(id).inserted {
                 continuation.yield(.turnBegan(Turn(id: id, speaker: speaker, from: from, to: to, source: "", translation: "", isFinal: false)))
             }
+            if message.refined == true {
+                continuation.yield(.turnRefined(id: id, source: message.source ?? "", translation: message.translation ?? ""))
+                return false
+            }
             continuation.yield(.turnUpdated(id: id, source: message.source ?? "", translation: message.translation ?? ""))
             if message.final == true { continuation.yield(.turnEnded(id: id)) }
+        case "detected":
+            if let language = message.language.flatMap(Language.named) { continuation.yield(.notice(.detected(language))) }
         case "usage":
             if let remaining = message.remainingSeconds { continuation.yield(.notice(.usage(remaining: remaining))) }
         case "warning":

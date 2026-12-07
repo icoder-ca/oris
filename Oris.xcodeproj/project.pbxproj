@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		129BD0F4061E0F97FAFC5D30 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E67F46AE5994D640F2A1B947 /* Assets.xcassets */; };
+		174C66DA0FCB05E523D6130A /* AutoLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFF107FFACEB3A08D154D35F /* AutoLanguage.swift */; };
 		1BBF5E600918C9A2FAC994C1 /* OrisTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 083CB6DE78C535AA73DC3F81 /* OrisTheme.swift */; };
 		27494D0863716EE0FA6C8E18 /* Phrasebook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ABB065731674CE6AA03D18E /* Phrasebook.swift */; };
 		30AB407E67D76EE2060761A7 /* Account.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FF16C0F41F0F9C2725DFFA /* Account.swift */; };
@@ -21,6 +22,7 @@
 		3CCF26632E9F2A94623DC3F0 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC30BAF50D4CF5203CB1ADEC /* SearchView.swift */; };
 		466DD6EAA1D20A1C5CEC6311 /* Subscriptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 001B22A5B01286E72E059AF5 /* Subscriptions.swift */; };
 		4962A9F709D8989E13A70EF8 /* OrisAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7797AC27D592D8F3FAAF509 /* OrisAPI.swift */; };
+		4ECA39E4F3C9EE5AF64DA1D9 /* ClarifySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3497A669186565E315286E29 /* ClarifySheet.swift */; };
 		5014BC6E20D8D0A13195C657 /* ConversationStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 826BE52691DCB1DF6EF66DB7 /* ConversationStage.swift */; };
 		556103FB458FDFE0CB6188D5 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F35619026F80C1ED6440272C /* Models.swift */; };
 		59FC9E573EFDFD3E904AEA62 /* InterpreterEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88AAE2E4EC1E3EF2C6B93E20 /* InterpreterEngine.swift */; };
@@ -86,6 +88,7 @@
 		2B76A51CB57028FAC0B4D6B6 /* Oris.storekit */ = {isa = PBXFileReference; path = Oris.storekit; sourceTree = "<group>"; };
 		2C254F02C360005BA15B289E /* InterpretViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterpretViewModel.swift; sourceTree = "<group>"; };
 		2D0A83047E85CD3B2426D629 /* LiveInterpreterEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveInterpreterEngine.swift; sourceTree = "<group>"; };
+		3497A669186565E315286E29 /* ClarifySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClarifySheet.swift; sourceTree = "<group>"; };
 		462830D64E5CE472FD7C9D1A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5495B8386FFDEF3CAC8580AD /* RenderCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderCache.swift; sourceTree = "<group>"; };
 		5BD7CA5F08A36EEC1C2C8008 /* Sticker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sticker.swift; sourceTree = "<group>"; };
@@ -108,6 +111,7 @@
 		C072BDEE5AD21B4C6B08538B /* OrisCaptions.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = OrisCaptions.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0FF16C0F41F0F9C2725DFFA /* Account.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Account.swift; sourceTree = "<group>"; };
 		C7A40EA8664C4A5D5A3886D6 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
+		CFF107FFACEB3A08D154D35F /* AutoLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoLanguage.swift; sourceTree = "<group>"; };
 		D1F54C8FBDEA534BD7CDEAD2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DF8156AB3BEA9B017EA4F834 /* LanguagePickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePickerSheet.swift; sourceTree = "<group>"; };
 		E67F46AE5994D640F2A1B947 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -275,6 +279,8 @@
 		F8DF38C416D20D8FF5BBFA76 /* Interpret */ = {
 			isa = PBXGroup;
 			children = (
+				CFF107FFACEB3A08D154D35F /* AutoLanguage.swift */,
+				3497A669186565E315286E29 /* ClarifySheet.swift */,
 				826BE52691DCB1DF6EF66DB7 /* ConversationStage.swift */,
 				A94931F67487B1F843183DD2 /* InterpretPrompts.swift */,
 				8CD0155F29191FCEC88F3D0C /* InterpretView.swift */,
@@ -403,8 +409,10 @@
 			files = (
 				30AB407E67D76EE2060761A7 /* Account.swift in Sources */,
 				A8C2CD10C1DD9104648D587D /* AudioCapture.swift in Sources */,
+				174C66DA0FCB05E523D6130A /* AutoLanguage.swift in Sources */,
 				8217A491D41B15EC73824C83 /* CaptionActivity.swift in Sources */,
 				BF80765D7A96F73D8719A4E3 /* CaptionAttributes.swift in Sources */,
+				4ECA39E4F3C9EE5AF64DA1D9 /* ClarifySheet.swift in Sources */,
 				73EAE34AC9275EFDD48C707B /* CloudStream.swift in Sources */,
 				5014BC6E20D8D0A13195C657 /* ConversationStage.swift in Sources */,
 				F9A6BEEC274EEBEBC4DBA655 /* InterpretPrompts.swift in Sources */,

@@ -18,6 +18,9 @@ final class InterpretViewModel {
         if ids.count == 2, let source = Language.named(ids[0]), let target = Language.named(ids[1]), source != target {
             return LanguagePair(source: source, target: target)
         }
+        if ids.count == 2, ids[1] == "auto", let source = Language.named(ids[0]) {
+            return LanguagePair(source: source, target: .auto)
+        }
         return LanguagePair(source: .english, target: .spanish)
     }
     var mode: InterpretMode = .conversation
@@ -261,13 +264,43 @@ final class InterpretViewModel {
             }
             captions.show(turns[index])
             if autoSpeak { speak(turns[index]) }
+        case .turnRefined(let id, let source, let translation):
+            guard let index = turns.lastIndex(where: { $0.id == id }) else { return }
+            withAnimation(.smooth(duration: 0.35)) {
+                turns[index].source = source
+                turns[index].translation = translation
+                turns[index].refined = true
+            }
         case .notice(let notice):
             handle(notice)
         }
     }
 
+    // MARK: Clarify
+
+    /// The few turns before one, as context for a closer look.
+    func context(before id: UUID) -> [Turn] {
+        guard let index = turns.firstIndex(where: { $0.id == id }) else { return [] }
+        return Array(turns[max(0, index - 6)..<index])
+    }
+
+    /// Swap in a rewritten translation (politer, simpler) and say it.
+    func replaceTranslation(of id: UUID, with text: String) {
+        guard let index = turns.lastIndex(where: { $0.id == id }) else { return }
+        withAnimation(.smooth(duration: 0.3)) { turns[index].translation = text }
+        if autoSpeak { speak(turns[index]) }
+    }
+
+    func speak(_ text: String, in language: Language) {
+        speech.speak(text, in: language)
+    }
+
     private func handle(_ notice: InterpreterNotice) {
         switch notice {
+        case .detected(let language):
+            // Auto has its answer: the pair settles on the real language.
+            guard language != pair.source else { return }
+            withAnimation(.spring(duration: 0.6, bounce: 0.35)) { pair.target = language }
         case .engine(let kind):
             engineKind = kind
             preparing = nil
@@ -294,7 +327,7 @@ final class InterpretViewModel {
     // MARK: Pair
 
     func swap() {
-        guard !isListening else { return }
+        guard !isListening, !pair.target.isAuto else { return }
         withAnimation(.spring(duration: 0.55, bounce: 0.32)) {
             pair.swap()
             swapCount += 1
