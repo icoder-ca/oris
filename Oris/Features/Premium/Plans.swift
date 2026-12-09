@@ -201,7 +201,7 @@ struct PlansView: View {
                 .foregroundStyle(.secondary)
             feature("clock", "Ten hours of interpreting", "Refilled every month. Trip Pass gives three hours for the week.")
             feature("captions.bubble", "Live subtitles", "Read every word as they say it, in your language.")
-            feature("globe", "18 languages, both ways", "Switch pairs mid-trip. No downloads to manage.")
+            feature("globe", "50+ languages, both ways", "Switch pairs mid-trip. No downloads to manage.")
             feature("text.page", "Saved sessions", "Every conversation kept as a transcript you can search.")
             feature("speaker.wave.2", "Read aloud", "Your words spoken in their language, in a natural voice.")
         }

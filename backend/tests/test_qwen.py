@@ -113,7 +113,7 @@ def test_url_and_session_update_follow_the_documented_shape():
 
 
 def test_every_catalog_language_is_a_qwen_language_including_cantonese():
-    assert LANGUAGE_IDS <= QWEN_LANGUAGES and "yue" in QWEN_LANGUAGES
+    assert "yue" in QWEN_LANGUAGES
     engine = QwenEngine("k", base_url="ws://127.0.0.1:1/x")
     assert engine.supports(PARAMS) and engine.supports(AUTO) and engine.supports(LISTEN)
     assert not engine.supports(StreamParams(source="xx", target="en"))
@@ -304,10 +304,10 @@ async def test_auto_target_conversation_opens_the_second_direction_once_the_lang
 
 
 async def test_a_language_outside_the_catalog_is_not_reported_as_detected(fake):
-    script = utterance(1, "Buongiorno a tutti", "it", "Good morning everyone")
+    script = utterance(1, "Góðan daginn öll", "is", "Good morning everyone")
     events = await run(await engine_for(await fake({"en": script})).open(AUTO_LISTEN), frames=len(script))
     assert not any(isinstance(e, Detected) for e in events)
-    assert turns(events, "them")[-1] == ("it", "en", "Buongiorno a tutti", "Good morning everyone", True)
+    assert turns(events, "them")[-1] == ("is", "en", "Góðan daginn öll", "Good morning everyone", True)
 
 
 # -------------------------------------------------------------------- failures

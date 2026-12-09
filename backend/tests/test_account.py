@@ -76,9 +76,9 @@ def test_config_is_public_and_complete(env):
     resp = env.client.get("/v1/config")
     assert resp.status_code == 200
     body = resp.json()
-    assert [lang["id"] for lang in body["languages"]] == [
+    assert [lang["id"] for lang in body["languages"]][:19] == [
         "en", "ar", "ur", "es", "fr", "zh", "yue", "hi", "tr", "de", "pt", "ja", "ko", "id", "bn", "fa", "ru",
-        "az", "af"]  # v1.1 added yue
+        "az", "af"]  # the original 19; more follow
     assert all(set(lang) == {"id", "name", "native_name", "cloud"} and lang["cloud"] is True
                for lang in body["languages"])
     assert body["languages"][1] == {"id": "ar", "name": "Arabic", "native_name": "العربية", "cloud": True}
