@@ -282,7 +282,7 @@ struct PlansView: View {
         var perHour = (product?.price ?? fallback) / tier.hours, floored = Decimal()
         NSDecimalRound(&floored, &perHour, 2, .down)
         let hour = product.map { floored.formatted($0.priceFormatStyle) } ?? floored.formatted(.currency(code: "USD"))
-        return "\(tier.conversations) conversations a month · \(hour) an hour"
+        return hour
     }
 
     /// The App Store's own price for the plan, in the user's currency.
@@ -362,10 +362,14 @@ private struct PlanPlate: View {
                 TierEmblem(tier: tier, lit: isSelected)
 
                 VStack(alignment: .leading, spacing: 5) {
-                    TierBadge(tier: tier)
-                    Text(plan.name)
-                        .font(.orisLabel(.body, weight: .bold))
-                        .foregroundStyle(OrisTheme.ink)
+                    HStack(spacing: 6) {
+                        Text(plan.name)
+                            .font(.orisLabel(.body, weight: .bold))
+                            .foregroundStyle(OrisTheme.ink)
+                            .lineLimit(1)
+                            .fixedSize()
+                        TierBadge(tier: tier)
+                    }
                     Text(plan.pitch)
                         .font(.orisLabel(.caption, weight: .regular))
                         .foregroundStyle(OrisTheme.graphite)
@@ -395,21 +399,12 @@ private struct PlanPlate: View {
                 }
             }
             if isSelected {
-                // What the money buys, opened under the chosen plan.
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 11, weight: .bold))
-                    Text(value)
-                        .font(.orisLabel(.footnote, weight: .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-                .foregroundStyle(tier.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(tier.light.opacity(0.85), in: .capsule)
-                .transition(.blurReplace.combined(with: .move(edge: .top)))
+                Rectangle()
+                    .fill(OrisTheme.hairline)
+                    .frame(height: 0.75)
+                    .transition(.opacity)
+                PlanValue(tier: tier, perHour: value)
+                    .transition(.blurReplace.combined(with: .move(edge: .top)))
             }
           }
             .padding(.vertical, isSelected ? 18 : 15)

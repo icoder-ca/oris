@@ -92,6 +92,15 @@ enum PlanTier: String {
         }
     }
 
+    /// Why this amount is enough.
+    var reassurance: String {
+        switch self {
+        case .diamond: "Our best deal"
+        case .gold: "Plenty for a busy month"
+        case .silver: "Enough for a trip abroad"
+        }
+    }
+
     /// Ten-minute conversations a month.
     var conversations: Int {
         switch self {
@@ -111,16 +120,16 @@ struct TierBadge: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: tier.symbol)
-                .font(.system(size: 8, weight: .heavy))
+                .font(.system(size: 7.5, weight: .heavy))
             Text(tier.hype)
-                .font(.oris(10, weight: .bold, relativeTo: .caption2))
-                .tracking(0.9)
+                .font(.oris(9, weight: .bold, relativeTo: .caption2))
+                .tracking(0.5)
                 .lineLimit(1)
                 .fixedSize()
         }
         .foregroundStyle(tier.ink)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3.5)
         .background {
             Capsule().fill(LinearGradient(colors: [tier.light, tier.mid, tier.light], startPoint: .topLeading, endPoint: .bottomTrailing))
         }
@@ -148,14 +157,20 @@ struct TierEmblem: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Image(tier.planet)
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .scaleEffect(1.35)
-            .rotationEffect(.degrees(lit ? -6 : 0))
-            .offset(y: lit && float ? -2 : 0)
-            .frame(width: size, height: size)
+        Group {
+            if tier == .silver {
+                SilverTicket(tier: tier)
+            } else {
+                Image(tier.planet)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .scaleEffect(1.35)
+            }
+        }
+        .rotationEffect(.degrees(lit ? -6 : 0))
+        .offset(y: lit && float ? -2 : 0)
+        .frame(width: size, height: size)
         .overlay(alignment: .topTrailing) {
             Sparkle()
                 .fill(.white)
@@ -289,7 +304,7 @@ private struct SilverTicket: View {
             let s = proxy.size
             ZStack {
                 Ticket()
-                    .fill(LinearGradient(colors: [tier.light, tier.mid, tier.light, tier.deep.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing), style: FillStyle(eoFill: true))
+                    .fill(LinearGradient(colors: [tier.light, tier.mid, tier.light, tier.deep.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing))
                 Path { p in
                     p.move(to: CGPoint(x: s.width * 0.36, y: s.height * 0.30))
                     p.addLine(to: CGPoint(x: s.width * 0.36, y: s.height * 0.70))
@@ -310,10 +325,10 @@ private struct SilverTicket: View {
 private struct Ticket: Shape {
     nonisolated func path(in r: CGRect) -> Path {
         let notch = r.height * 0.16
-        var p = Path(roundedRect: r, cornerRadius: r.height * 0.18, style: .continuous)
-        p.addEllipse(in: CGRect(x: r.minX - notch, y: r.midY - notch, width: notch * 2, height: notch * 2))
-        p.addEllipse(in: CGRect(x: r.maxX - notch, y: r.midY - notch, width: notch * 2, height: notch * 2))
-        return p
+        var cuts = Path()
+        cuts.addEllipse(in: CGRect(x: r.minX - notch, y: r.midY - notch, width: notch * 2, height: notch * 2))
+        cuts.addEllipse(in: CGRect(x: r.maxX - notch, y: r.midY - notch, width: notch * 2, height: notch * 2))
+        return Path(roundedRect: r, cornerRadius: r.height * 0.18, style: .continuous).subtracting(cuts)
     }
 }
 
@@ -409,5 +424,67 @@ struct PremiumWelcome: View {
             guard !reduceMotion else { return }
             withAnimation(.linear(duration: 14).repeatForever(autoreverses: false)) { turn = true }
         }
+    }
+}
+
+// MARK: - Value
+
+/// What the money buys, told in the thin face: the conversations count up
+/// to their number, then the price per hour and a reassurance land.
+struct PlanValue: View {
+    let tier: PlanTier
+    let perHour: String
+
+    @State private var count = 0
+    @State private var settled = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(count)")
+                    .font(.orisDisplay(.title, weight: .thin))
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(count)))
+                Text("conversations a month")
+                    .font(.orisDisplay(.body, weight: .light))
+            }
+            .foregroundStyle(OrisTheme.ink)
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle")
+                    .font(.system(size: 12, weight: .light))
+                    .foregroundStyle(tier.deep)
+                Text("\(perHour) an hour · \(tier.reassurance)")
+                    .font(.orisDisplay(.subheadline, weight: .light))
+                    .foregroundStyle(OrisTheme.graphite)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .opacity(settled ? 1 : 0)
+            .blur(radius: settled ? 0 : 6)
+            .offset(y: settled ? 0 : 6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(tier.conversations) conversations a month, \(perHour) an hour. \(tier.reassurance)")
+        .task(id: tier) { await play() }
+    }
+
+    private func play() async {
+        guard !reduceMotion else {
+            count = tier.conversations
+            settled = true
+            return
+        }
+        count = 0
+        settled = false
+        try? await Task.sleep(for: .milliseconds(120))
+        let steps = 14
+        for i in 1...steps {
+            let eased = 1 - pow(1 - Double(i) / Double(steps), 2.4)
+            withAnimation(.smooth(duration: 0.08)) { count = Int((Double(tier.conversations) * eased).rounded()) }
+            try? await Task.sleep(for: .milliseconds(38))
+        }
+        withAnimation(.spring(duration: 0.5, bounce: 0.2)) { settled = true }
     }
 }
