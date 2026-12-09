@@ -45,15 +45,9 @@ targets:
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Oris turns speech into text on your iPhone so it can translate it.
         CODE_SIGN_ENTITLEMENTS: Oris/Resources/Oris.entitlements
         # Where the Oris server lives. Empty = on-device only (no cloud calls).
-        ORIS_API_BASE: ""
+        ORIS_API_BASE: "https:/$()/oris-api.fly.dev"
       configs:
         Debug:
-          # Sign in with Apple needs the capability registered on the App ID,
-          # which Xcode does the first time the project is opened with your
-          # Apple account. Until then, phone builds from the command line skip
-          # the entitlement (sign-in is also off on the phone until the server
-          # is deployed). Delete this line when the server goes live.
-          "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": ""
           # The simulator talks to the server running on this Mac (backend/scripts/dev.sh).
           "ORIS_API_BASE[sdk=iphonesimulator*]": "http:/$()/127.0.0.1:8787"
           "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": "$(inherited) $(PLATFORM_DIR)/Developer/Library/Frameworks"
