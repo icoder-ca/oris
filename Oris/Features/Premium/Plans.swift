@@ -388,20 +388,9 @@ private struct PlanPlate: View {
                         .foregroundStyle(OrisTheme.graphite)
                     if let saving = plan.saving {
                         Text(saving)
-                            .font(.oris(10, weight: .heavy, relativeTo: .caption2))
+                            .font(.oris(11, weight: .heavy, relativeTo: .caption2))
                             .tracking(0.4)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(
-                                LinearGradient(
-                                    colors: [Color(red: 1.0, green: 0.36, blue: 0.36), Color(red: 0.88, green: 0.12, blue: 0.20)],
-                                    startPoint: .top, endPoint: .bottom
-                                ),
-                                in: .capsule
-                            )
-                            .overlay(Capsule().strokeBorder(.white.opacity(0.35), lineWidth: 0.5))
-                            .shadow(color: Color.red.opacity(0.35), radius: 6, y: 2)
+                            .foregroundStyle(Color(red: 1.0, green: 0.30, blue: 0.32))
                             .padding(.top, 3)
                     }
                 }
