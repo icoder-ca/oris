@@ -312,6 +312,28 @@ struct PlansView: View {
 
 // MARK: - Plate
 
+/// Each plan's badge in its own metal: silver for the Trip Pass, gold for
+/// Monthly, diamond for Annual. Flat sheens with dark lettering, so they
+/// read at a glance.
+enum PlanBadge {
+    static func text(_ plan: String) -> Color {
+        switch plan {
+        case "monthly": Color(red: 0.33, green: 0.22, blue: 0.02)
+        case "annual": Color(red: 0.07, green: 0.20, blue: 0.36)
+        default: Color(white: 0.20)
+        }
+    }
+
+    static func fill(_ plan: String) -> LinearGradient {
+        let colors: [Color] = switch plan {
+        case "monthly": [Color(red: 1.0, green: 0.90, blue: 0.58), Color(red: 0.95, green: 0.74, blue: 0.28), Color(red: 1.0, green: 0.86, blue: 0.50)]
+        case "annual": [Color(red: 0.86, green: 0.95, blue: 1.0), Color(red: 0.66, green: 0.84, blue: 1.0), Color(red: 0.90, green: 0.88, blue: 1.0)]
+        default: [Color(white: 0.95), Color(white: 0.78), Color(white: 0.92)]
+        }
+        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+}
+
 /// One plan as a pane of glass: a steel selector, the name and what it's
 /// for, the price on the right. The chosen pane takes a violet tint.
 private struct PlanPlate: View {
@@ -343,17 +365,12 @@ private struct PlanPlate: View {
                             .foregroundStyle(OrisTheme.ink)
                         Text(plan.badge)
                             .font(.oris(9, weight: .bold, relativeTo: .caption2))
-                            .tracking(0.6)
-                            .foregroundStyle(.white)
+                            .tracking(0.7)
+                            .foregroundStyle(PlanBadge.text(plan.id))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .background(
-                                LinearGradient(
-                                    colors: [Color(red: 0.70, green: 0.56, blue: 1.0), OrisTheme.violet],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing
-                                ),
-                                in: .capsule
-                            )
+                            .background(PlanBadge.fill(plan.id), in: .capsule)
+                            .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 0.5))
                     }
                     Text(plan.pitch)
                         .font(.orisLabel(.caption, weight: .regular))
