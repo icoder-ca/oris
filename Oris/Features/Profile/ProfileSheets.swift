@@ -69,6 +69,8 @@ struct FieldStyle: ViewModifier {
 
 // MARK: - Sign in
 
+/// What a tap opens for someone without an account: the tiger, what they
+/// get, and Sign in with Apple.
 struct SignInSheet: View {
     @Environment(Account.self) private var account
     @Environment(\.colorScheme) private var scheme
@@ -76,41 +78,64 @@ struct SignInSheet: View {
     @State private var problem: String?
 
     var body: some View {
-        SheetFrame(
-            symbol: "person.crop.circle.badge.checkmark",
-            title: "Keep your conversations",
-            detail: account.isConnected
-                ? "Sign in and your saved sessions, minutes and Premium follow you to a new iPhone. Oris only gets your name and an email address, which Apple can hide."
-                : "Accounts aren’t switched on in this build yet. Everything you save stays on this iPhone."
-        ) {
-            Spacer(minLength: 0)
+        VStack(spacing: 0) {
+            TigerMascot(height: 128)
+                .padding(.top, 34)
+
+            Text("Sign in to start talking")
+                .font(.oris(27, weight: .bold, relativeTo: .title))
+                .foregroundStyle(OrisTheme.ink)
+                .padding(.top, 10)
+            Text("\(UsageMeter.welcomeMinutes) free minutes, then \(UsageMeter.dailyMinutes) every day")
+                .font(.orisLabel(.body, weight: .regular))
+                .foregroundStyle(OrisTheme.graphite)
+                .padding(.top, 6)
+
+            Spacer(minLength: 20)
+
             if let problem {
                 Text(problem)
-                    .font(.orisLabel(.footnote, weight: .regular))
+                    .font(.orisLabel(.footnote, weight: .medium))
                     .foregroundStyle(.red)
+                    .padding(.bottom, 10)
             }
-            if account.isConnected {
-                SignInWithAppleButton(.signIn) { request in
-                    account.prepare(request)
-                } onCompletion: { result in
-                    Task {
-                        do {
-                            try await account.finishAppleSignIn(result)
-                            dismiss()
-                        } catch let error as ASAuthorizationError where error.code == .canceled {
-                            // Closed Apple's sheet: nothing to say.
-                        } catch {
-                            problem = error.localizedDescription
-                        }
+
+            SignInWithAppleButton(.continue) { request in
+                problem = nil
+                account.prepare(request)
+            } onCompletion: { result in
+                Task {
+                    do {
+                        try await account.finishAppleSignIn(result)
+                        dismiss()
+                    } catch let error as ASAuthorizationError where error.code == .canceled {
+                        // Closed Apple's sheet: nothing to say.
+                    } catch {
+                        withAnimation { problem = "Couldn’t sign in. Check your connection and try again." }
                     }
                 }
-                .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
-                .frame(height: 52)
-                .clipShape(.capsule)
-                .disabled(account.isWorking)
             }
+            .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
+            .id(scheme)
+            .frame(height: 54)
+            .clipShape(.capsule)
+            .opacity(account.isWorking ? 0 : 1)
+            .overlay { if account.isWorking { ProgressView() } }
+            .disabled(account.isWorking)
+
+            Text("By continuing you agree to the [Terms](\(OrisLinks.terms.absoluteString)) and [Privacy Policy](\(OrisLinks.privacy.absoluteString)).")
+                .font(.orisLabel(.caption, weight: .regular))
+                .foregroundStyle(OrisTheme.graphite)
+                .tint(OrisTheme.ink)
+                .padding(.top, 14)
         }
-        .presentationDetents([.height(account.isConnected ? 400 : 300)])
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
+        .presentationDetents([.height(396)])
+        .presentationDragIndicator(.visible)
+        .interactiveDismissDisabled(account.isWorking)
     }
 }
 

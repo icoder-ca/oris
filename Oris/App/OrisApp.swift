@@ -4,16 +4,11 @@ import UIKit
 
 @main
 struct OrisApp: App {
-    @State private var router = AppRouter()
+    @State private var router: AppRouter
     @State private var interpreter: InterpretViewModel
     @State private var store: SubscriptionStore
     @State private var account: Account
     @Environment(\.scenePhase) private var scenePhase
-    #if DEBUG
-    private let skipSignIn = ProcessInfo.processInfo.arguments.contains("-OrisSkipWelcome")
-    #else
-    private let skipSignIn = false
-    #endif
 
     init() {
         // Navigation titles in the same Helvetica Neue as everything else.
@@ -44,27 +39,28 @@ struct OrisApp: App {
         let store = SubscriptionStore()
         if api.isConfigured { store.backend = LiveSubscriptionBackend(account: account) }
         store.accountTokenProvider = { account.purchaseToken }
+        let router = AppRouter()
+        _router = State(initialValue: router)
         _account = State(initialValue: account)
         _store = State(initialValue: store)
-        _interpreter = State(initialValue: InterpretViewModel(
+        let interpreter = InterpretViewModel(
             engine: demo ? DemoInterpreterEngine() : LiveInterpreterEngine(api: api, usage: usage),
             speech: SystemSpeechService(),
             usage: usage,
             sessions: sessions
-        ))
+        )
+        // Taps that don't come from a finger (VoiceOver, Voice Control) reach the mic too.
+        interpreter.mayStart = {
+            if account.needsSignIn { router.askingSignIn = true }
+            return !account.needsSignIn
+        }
+        _interpreter = State(initialValue: interpreter)
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .overlay {
-                    // No account, no app: Sign in with Apple every launch until they do.
-                    if account.needsSignIn && !skipSignIn {
-                        WelcomeView()
-                            .transition(.opacity.combined(with: .scale(scale: 1.06)))
-                    }
-                }
-                .animation(.smooth(duration: 0.5), value: account.needsSignIn)
+                .modifier(SignInGate())
                 .environment(router)
                 .environment(interpreter)
                 .environment(store)
@@ -73,6 +69,10 @@ struct OrisApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     // Minutes and plan can change while away (renewal, daily reset).
                     if phase == .active { Task { await account.refresh() } }
+                }
+                .onChange(of: account.needsSignIn) { _, signedOut in
+                    // The next person to pick up this iPhone starts clean.
+                    if signedOut { interpreter.clear() }
                 }
                 .onChange(of: interpreter.isListening) { _, listening in
                     if !listening { Task { await account.refresh() } }
@@ -94,6 +94,8 @@ final class AppRouter {
     var tab: AppTab = .interpret
     /// The model picker is up: the app behind blurs and falls back.
     var pickingModel = false
+    /// The sign-in sheet is up: someone without an account tapped something.
+    var askingSignIn = false
 }
 
 struct RootView: View {

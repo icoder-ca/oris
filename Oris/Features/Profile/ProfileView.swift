@@ -144,12 +144,12 @@ struct ProfileView: View {
                     }
 
                     HStack(spacing: 16) {
-                        legal("doc.text", "Terms", "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")
-                        legal("hand.raised", "Privacy", "https://oris.app/privacy")
+                        legal("doc.text", "Terms", OrisLinks.terms)
+                        legal("hand.raised", "Privacy", OrisLinks.privacy)
                     }
                     .frame(maxWidth: .infinity)
 
-                    accountActions
+                    if !account.needsSignIn { accountActions }
 
                     footer
                 }
@@ -197,7 +197,7 @@ struct ProfileView: View {
                 Text(note?.message ?? "")
             }
             .fullScreenCover(isPresented: $showDelete) {
-                // Gone: back out to the welcome screen. Stayed: nothing changes.
+                // Gone: back out to the app, signed out. Stayed: nothing changes.
                 if account.needsSignIn { dismiss() }
             } content: {
                 DeleteAccountView()
@@ -282,8 +282,8 @@ struct ProfileView: View {
         }
     }
 
-    private func legal(_ symbol: String, _ title: String, _ address: String) -> some View {
-        Link(destination: URL(string: address)!) {
+    private func legal(_ symbol: String, _ title: String, _ address: URL) -> some View {
+        Link(destination: address) {
             Label(title, systemImage: symbol)
                 .font(.orisLabel(.footnote, weight: .medium))
                 .foregroundStyle(.secondary)

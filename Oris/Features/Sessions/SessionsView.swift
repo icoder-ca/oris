@@ -4,11 +4,16 @@ import SwiftUI
 /// allowance in a slim strip on top.
 struct SessionsView: View {
     @Environment(InterpretViewModel.self) private var model
+    @Environment(Account.self) private var account
+
+    /// Signed out, the last person's conversations stay out of sight until
+    /// they're back.
+    private var saved: [Session] { account.needsSignIn ? [] : model.sessions.sessions }
 
     private var groups: [(title: String, sessions: [Session])] {
         let calendar = Calendar.current
         var today: [Session] = [], yesterday: [Session] = [], earlier: [Session] = []
-        for session in model.sessions.sessions {
+        for session in saved {
             if calendar.isDateInToday(session.startedAt) { today.append(session) }
             else if calendar.isDateInYesterday(session.startedAt) { yesterday.append(session) }
             else { earlier.append(session) }
@@ -28,7 +33,7 @@ struct SessionsView: View {
                     }
                     UsageStrip(usage: model.usage)
 
-                    if model.sessions.sessions.isEmpty {
+                    if saved.isEmpty {
                         emptyState
                     } else {
                         ForEach(groups, id: \.title) { group in
@@ -61,7 +66,7 @@ struct SessionsView: View {
                 .padding(.horizontal, OrisTheme.gutter)
                 .padding(.top, 8)
                 .padding(.bottom, 28)
-                .animation(.spring(duration: 0.5, bounce: 0.25), value: model.sessions.sessions)
+                .animation(.spring(duration: 0.5, bounce: 0.25), value: saved)
             }
             .scrollIndicators(.hidden)
             .background { OrisBackdrop() }

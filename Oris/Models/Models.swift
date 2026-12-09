@@ -95,12 +95,12 @@ nonisolated struct LanguagePair: Hashable, Sendable {
     }
 
     static let popular: [LanguagePair] = [
-        LanguagePair(source: .arabic, target: .urdu),
         LanguagePair(source: .english, target: .spanish),
         LanguagePair(source: .english, target: .mandarin),
-        LanguagePair(source: .urdu, target: .english),
         LanguagePair(source: .hindi, target: .arabic),
         LanguagePair(source: .french, target: .turkish),
+        LanguagePair(source: .arabic, target: .urdu),
+        LanguagePair(source: .urdu, target: .english),
     ]
 }
 

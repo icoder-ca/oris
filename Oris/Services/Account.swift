@@ -21,15 +21,15 @@ final class Account {
     var isSignedIn: Bool { user.map { !$0.isAnonymous } ?? false }
 
     /// Remembered between launches so a signed-in person who opens Oris
-    /// offline isn't sent back to the sign-in screen.
+    /// offline isn't asked to sign in again.
     private(set) var rememberedSignIn = UserDefaults.standard.bool(forKey: Account.signedInKey) {
         didSet { UserDefaults.standard.set(rememberedSignIn, forKey: Account.signedInKey) }
     }
     private static let signedInKey = "oris.signedInWithApple"
     private static let lastUserKey = "oris.lastUserID"
 
-    /// Oris is only usable with an account: everyone signs in with Apple first.
-    var needsSignIn: Bool { isConnected && !isSignedIn && !rememberedSignIn }
+    /// Nobody is signed in. They can look around; using anything takes an account.
+    var needsSignIn: Bool { isConnected && !isSignedIn && !rememberedSignIn && !Self.allowsGuest }
     var firstName: String? { user?.name?.split(separator: " ").first.map(String.init) }
     /// Passed to the App Store with each purchase so the server can tie it to this user.
     var purchaseToken: UUID? { user.flatMap { UUID(uuidString: $0.id) } }
@@ -54,7 +54,7 @@ final class Account {
 
     /// Fetches plan and minutes. Safe to call often; quiet when offline.
     func refresh() async {
-        // Nobody is signed in: the welcome screen is up and there's nothing to ask.
+        // Nobody is signed in: they're looking around and there's nothing to ask.
         guard isConnected, api.hasSession || rememberedSignIn || Self.allowsGuest else { return }
         guard let me = try? await api.me() else { return }
         apply(me)

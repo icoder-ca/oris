@@ -121,6 +121,9 @@ final class InterpretViewModel {
         }
     }
 
+    /// Asked before the mic opens; false when there's no account yet.
+    var mayStart: () -> Bool = { true }
+
     var isListening: Bool { phase == .listening }
     var isDemo: Bool { engine.isDemo }
 
@@ -131,7 +134,7 @@ final class InterpretViewModel {
     }
 
     func start() {
-        guard !isListening else { return }
+        guard !isListening, mayStart() else { return }
         // Out of minutes: the plans, every time, unless they chose to run on the iPhone.
         if usage.isOut, OrisModel.current != .device {
             prompt = .limit(code: usage.limitCode ?? (usage.isPremium ? "plan_limit" : "daily_limit"), resetsAt: usage.resetsAt)

@@ -295,8 +295,8 @@ struct PlansView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             HStack(spacing: 18) {
-                Link("Terms", destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
-                Link("Privacy", destination: URL(string: "https://oris.app/privacy")!)
+                Link("Terms", destination: OrisLinks.terms)
+                Link("Privacy", destination: OrisLinks.privacy)
                 if store.isPremium {
                     Button("Manage") {
                         Task {
