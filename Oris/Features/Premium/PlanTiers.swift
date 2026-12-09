@@ -25,9 +25,27 @@ enum PlanTier: String {
 
     var symbol: String {
         switch self {
-        case .diamond: "suit.diamond.fill"
-        case .gold: "seal.fill"
-        case .silver: "ticket.fill"
+        case .diamond: "crown.fill"
+        case .gold: "flame.fill"
+        case .silver: "airplane"
+        }
+    }
+
+    /// The suggestion on the plan: why someone would pick it.
+    var hype: String {
+        switch self {
+        case .diamond: "BEST VALUE"
+        case .gold: "MOST POPULAR"
+        case .silver: "FOR ONE TRIP"
+        }
+    }
+
+    /// The Saturn that stands for the plan.
+    var planet: String {
+        switch self {
+        case .diamond: "SaturnDiamond"
+        case .gold: "Saturn"
+        case .silver: "SaturnSilver"
         }
     }
 
@@ -94,9 +112,11 @@ struct TierBadge: View {
         HStack(spacing: 4) {
             Image(systemName: tier.symbol)
                 .font(.system(size: 8, weight: .heavy))
-            Text(tier.name.uppercased())
+            Text(tier.hype)
                 .font(.oris(10, weight: .bold, relativeTo: .caption2))
                 .tracking(0.9)
+                .lineLimit(1)
+                .fixedSize()
         }
         .foregroundStyle(tier.ink)
         .padding(.horizontal, 8)
@@ -110,7 +130,7 @@ struct TierBadge: View {
                 lineWidth: 0.75
             )
         }
-        .accessibilityLabel(tier.name)
+        .accessibilityLabel(tier.hype.capitalized)
     }
 }
 
@@ -124,17 +144,18 @@ struct TierEmblem: View {
     var size: CGFloat = 46
 
     @State private var glint = false
+    @State private var float = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack {
-            switch tier {
-            case .diamond: DiamondGem(tier: tier)
-            case .gold: GoldCoin(tier: tier)
-            case .silver: SilverTicket(tier: tier)
-            }
-        }
-        .frame(width: size, height: size)
+        Image(tier.planet)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .scaleEffect(1.35)
+            .rotationEffect(.degrees(lit ? -6 : 0))
+            .offset(y: lit && float ? -2 : 0)
+            .frame(width: size, height: size)
         .overlay(alignment: .topTrailing) {
             Sparkle()
                 .fill(.white)
@@ -144,14 +165,18 @@ struct TierEmblem: View {
                 .opacity(glint ? 1 : 0)
                 .offset(x: size * 0.06, y: -size * 0.06)
         }
-        .saturation(lit ? 1 : 0.7)
-        .opacity(lit ? 1 : 0.8)
+        .saturation(lit ? 1 : 0.8)
+        .opacity(lit ? 1 : 0.85)
         .scaleEffect(lit ? 1.06 : 1)
         .shadow(color: tier.deep.opacity(lit ? 0.45 : 0), radius: 10, y: 4)
         .onChange(of: lit) { _, now in
             if now { flash() }
         }
-        .onAppear { if lit { flash() } }
+        .onAppear {
+            if lit { flash() }
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { float = true }
+        }
         .accessibilityHidden(true)
     }
 
@@ -346,7 +371,7 @@ struct PremiumWelcome: View {
                 .frame(height: 280)
 
                 VStack(spacing: 10) {
-                    Text("Welcome to \(tier.name).")
+                    Text(tier == .silver ? "Your pass is ready." : "Welcome to Premium.")
                         .font(.orisDisplay(.largeTitle, weight: .light))
                         .foregroundStyle(.white)
                     Text(tier == .silver

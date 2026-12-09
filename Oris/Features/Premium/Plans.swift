@@ -314,7 +314,7 @@ struct PlansView: View {
 
     private var checkout: some View {
         VStack(spacing: 8) {
-            SlideToUpgrade(label: "slide to go \(PlanTier(plan: plan.id).name)", busy: store.isPurchasing) {
+            SlideToUpgrade(label: plan.id == "trip" ? "slide to get the pass" : "slide to go Premium", busy: store.isPurchasing) {
                 Task { await buy() }
             }
 
@@ -362,12 +362,10 @@ private struct PlanPlate: View {
                 TierEmblem(tier: tier, lit: isSelected)
 
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 7) {
-                        Text(plan.name)
-                            .font(.orisLabel(.body, weight: .bold))
-                            .foregroundStyle(OrisTheme.ink)
-                        TierBadge(tier: tier)
-                    }
+                    TierBadge(tier: tier)
+                    Text(plan.name)
+                        .font(.orisLabel(.body, weight: .bold))
+                        .foregroundStyle(OrisTheme.ink)
                     Text(plan.pitch)
                         .font(.orisLabel(.caption, weight: .regular))
                         .foregroundStyle(OrisTheme.graphite)
@@ -448,7 +446,7 @@ private struct PlanPlate: View {
             withAnimation(.easeInOut(duration: 0.8).delay(0.05)) { sweep = 1.4 }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(plan.name), \(tier.name). \(price) \(plan.period). \(plan.pitch)")
+        .accessibilityLabel("\(plan.name), \(tier.hype.capitalized). \(price) \(plan.period). \(plan.pitch)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
