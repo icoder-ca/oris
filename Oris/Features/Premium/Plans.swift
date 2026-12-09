@@ -17,17 +17,17 @@ struct OrisPlan: Identifiable, Hashable {
 
     static let all: [OrisPlan] = [
         OrisPlan(
-            id: "annual", badge: "BEST VALUE", name: "Annual",
+            id: "annual", badge: "DIAMOND", name: "Annual",
             pitch: "10 hours of interpreting every month, all year.",
             price: "$4.99", period: "/ month", fineprint: "$59.99 billed yearly", saving: "SAVE 44%"
         ),
         OrisPlan(
-            id: "monthly", badge: "FLEXIBLE", name: "Monthly",
+            id: "monthly", badge: "GOLD", name: "Monthly",
             pitch: "10 hours of interpreting, one month at a time.",
             price: "$8.99", period: "/ month", fineprint: "Cancel anytime", saving: nil
         ),
         OrisPlan(
-            id: "trip", badge: "ONE TRIP", name: "Trip Pass",
+            id: "trip", badge: "SILVER", name: "Trip Pass",
             pitch: "3 hours of interpreting for the month you travel.",
             price: "$2.99", period: "/ month", fineprint: "Cancel anytime", saving: nil
         ),
@@ -46,6 +46,10 @@ struct PlansView: View {
     @Environment(SubscriptionStore.self) private var store
     @State private var selected: String
     @State private var notice: Notice?
+    @State private var welcome: Welcome?
+    @Environment(AppRouter.self) private var router
+
+    private struct Welcome: Identifiable { let id: String }
     @State private var scrolled: CGFloat = 0
 
     private struct Notice { let title: String; let message: String }
@@ -103,6 +107,13 @@ struct PlansView: View {
             Text(notice?.message ?? "")
         }
         .task { if store.products.isEmpty { await store.load() } }
+        .fullScreenCover(item: $welcome) { item in
+            PremiumWelcome(tier: PlanTier(plan: item.id)) {
+                welcome = nil
+                router.tab = .interpret
+                dismiss()
+            }
+        }
     }
 
     // MARK: Top
@@ -188,8 +199,8 @@ struct PlansView: View {
     private var plates: some View {
         VStack(spacing: 10) {
             ForEach(OrisPlan.all) { option in
-                PlanPlate(plan: option, price: storePrice(option) ?? option.price, isSelected: option.id == selected) {
-                    withAnimation(.spring(duration: 0.4, bounce: 0.3)) { selected = option.id }
+                PlanPlate(plan: option, price: storePrice(option) ?? option.price, value: valueLine(option), isSelected: option.id == selected) {
+                    withAnimation(.spring(duration: 0.45, bounce: 0.32)) { selected = option.id }
                 }
             }
         }
@@ -259,6 +270,21 @@ struct PlansView: View {
         }
     }
 
+    /// What the money buys, in conversations and price per hour.
+    private func valueLine(_ option: OrisPlan) -> String {
+        let tier = PlanTier(plan: option.id)
+        let fallback: Decimal = switch option.id {
+        case "annual": 59.99
+        case "monthly": 8.99
+        default: 2.99
+        }
+        let product = store.product(forPlan: option.id)
+        var perHour = (product?.price ?? fallback) / tier.hours, floored = Decimal()
+        NSDecimalRound(&floored, &perHour, 2, .down)
+        let hour = product.map { floored.formatted($0.priceFormatStyle) } ?? floored.formatted(.currency(code: "USD"))
+        return "\(tier.conversations) conversations a month · \(hour) an hour"
+    }
+
     /// The App Store's own price for the plan, in the user's currency.
     private func storePrice(_ option: OrisPlan) -> String? {
         guard let product = store.product(forPlan: option.id) else { return nil }
@@ -274,7 +300,7 @@ struct PlansView: View {
     private func buy() async {
         switch await store.purchase(plan: plan.id) {
         case .purchased:
-            notice = Notice(title: "Welcome to Premium", message: "Ten hours of interpreting are yours this month.")
+            welcome = Welcome(id: plan.id)
         case .pending:
             notice = Notice(title: "Waiting for approval", message: "We’ll unlock Premium as soon as the App Store confirms it.")
         case .cancelled:
@@ -288,7 +314,7 @@ struct PlansView: View {
 
     private var checkout: some View {
         VStack(spacing: 8) {
-            SlideToUpgrade(label: plan.id == "trip" ? "slide to get the pass" : "slide to go Premium", busy: store.isPurchasing) {
+            SlideToUpgrade(label: "slide to go \(PlanTier(plan: plan.id).name)", busy: store.isPurchasing) {
                 Task { await buy() }
             }
 
@@ -312,105 +338,117 @@ struct PlansView: View {
 
 // MARK: - Plate
 
-/// Each plan's badge in its own metal: silver for the Trip Pass, gold for
-/// Monthly, diamond for Annual. Flat sheens with dark lettering, so they
-/// read at a glance.
-enum PlanBadge {
-    static func text(_ plan: String) -> Color {
-        switch plan {
-        case "monthly": Color(red: 0.33, green: 0.22, blue: 0.02)
-        case "annual": Color(red: 0.07, green: 0.20, blue: 0.36)
-        default: Color(white: 0.20)
-        }
-    }
-
-    static func fill(_ plan: String) -> LinearGradient {
-        let colors: [Color] = switch plan {
-        case "monthly": [Color(red: 1.0, green: 0.90, blue: 0.58), Color(red: 0.95, green: 0.74, blue: 0.28), Color(red: 1.0, green: 0.86, blue: 0.50)]
-        case "annual": [Color(red: 0.86, green: 0.95, blue: 1.0), Color(red: 0.66, green: 0.84, blue: 1.0), Color(red: 0.90, green: 0.88, blue: 1.0)]
-        default: [Color(white: 0.95), Color(white: 0.78), Color(white: 0.92)]
-        }
-        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-}
-
-/// One plan as a pane of glass: a steel selector, the name and what it's
-/// for, the price on the right. The chosen pane takes a violet tint.
+/// One plan as a tile of its own metal. Its emblem doubles as the
+/// selector; choosing it lifts the tile, glints the emblem, sweeps light
+/// across the glass and opens a line on what the money buys.
 private struct PlanPlate: View {
     let plan: OrisPlan
     let price: String
+    /// "About 60 conversations a month · $0.49 an hour".
+    let value: String
     let isSelected: Bool
     var choose: () -> Void
 
+    @State private var sweep: CGFloat = -1.2
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var tier: PlanTier { PlanTier(plan: plan.id) }
+    private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+
     var body: some View {
         Button(action: choose) {
-            HStack(spacing: 14) {
-                ZStack {
-                    Circle().strokeBorder(OrisTheme.ink.opacity(isSelected ? 0 : 0.25), lineWidth: 1.5)
-                    Circle().fill(OrisTheme.violet.opacity(isSelected ? 0.18 : 0))
-                    if isSelected {
-                        Circle()
-                            .fill(RadialGradient(colors: [Color(red: 0.95, green: 0.80, blue: 1.0), OrisTheme.violet], center: .center, startRadius: 0, endRadius: 8))
-                            .padding(6)
-                            .shadow(color: OrisTheme.violet, radius: 5)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .frame(width: 24, height: 24)
+          VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 14) {
+                TierEmblem(tier: tier, lit: isSelected)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 7) {
                         Text(plan.name)
                             .font(.orisLabel(.body, weight: .bold))
                             .foregroundStyle(OrisTheme.ink)
-                        Text(plan.badge)
-                            .font(.oris(9, weight: .bold, relativeTo: .caption2))
-                            .tracking(0.7)
-                            .foregroundStyle(PlanBadge.text(plan.id))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(PlanBadge.fill(plan.id), in: .capsule)
-                            .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 0.5))
+                        TierBadge(tier: tier)
                     }
                     Text(plan.pitch)
                         .font(.orisLabel(.caption, weight: .regular))
                         .foregroundStyle(OrisTheme.graphite)
-                        .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Spacer(minLength: 6)
+                Spacer(minLength: 4)
 
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(price)
-                        .font(.oris(21, weight: .bold, relativeTo: .title3))
+                        .font(.oris(22, weight: .bold, relativeTo: .title3))
                         .foregroundStyle(OrisTheme.ink)
+                        .contentTransition(.numericText())
                     Text(plan.period)
                         .font(.orisLabel(.caption, weight: .medium))
                         .foregroundStyle(OrisTheme.graphite)
                     if let saving = plan.saving {
                         Text(saving)
-                            .font(.oris(10, weight: .bold, relativeTo: .caption2))
-                            .foregroundStyle(OrisTheme.violet)
-                            .padding(.top, 2)
+                            .font(.oris(10, weight: .heavy, relativeTo: .caption2))
+                            .tracking(0.4)
+                            .foregroundStyle(tier.ink)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(tier.light, in: .capsule)
+                            .padding(.top, 3)
                     }
                 }
             }
-            .padding(16)
+            if isSelected {
+                // What the money buys, opened under the chosen plan.
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 11, weight: .bold))
+                    Text(value)
+                        .font(.orisLabel(.footnote, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+                .foregroundStyle(tier.ink)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(tier.light.opacity(0.85), in: .capsule)
+                .transition(.blurReplace.combined(with: .move(edge: .top)))
+            }
+          }
+            .padding(.vertical, isSelected ? 18 : 15)
+            .padding(.horizontal, 16)
             .glassEffect(
-                isSelected ? .regular.tint(OrisTheme.violet.opacity(0.22)).interactive() : .regular.interactive(),
-                in: .rect(cornerRadius: 22, style: .continuous)
+                isSelected ? .regular.tint(tier.mid.opacity(0.22)).interactive() : .regular.interactive(),
+                in: shape
             )
             .overlay {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(OrisTheme.violet.opacity(0.6), lineWidth: 1.2)
+                // A pass of light across the glass when it's chosen.
+                GeometryReader { proxy in
+                    LinearGradient(colors: [.clear, .white.opacity(0.45), .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: proxy.size.width * 0.35)
+                        .rotationEffect(.degrees(18))
+                        .offset(x: proxy.size.width * sweep)
                 }
+                .clipShape(shape)
+                .allowsHitTesting(false)
             }
-            .scaleEffect(isSelected ? 1 : 0.98)
-            .contentShape(.rect(cornerRadius: 22))
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(colors: [tier.light, tier.deep.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: isSelected ? 1.5 : 0
+                )
+            }
+            .shadow(color: tier.deep.opacity(isSelected ? 0.25 : 0), radius: 14, y: 6)
+            .scaleEffect(isSelected ? 1 : 0.975)
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .onChange(of: isSelected) { _, now in
+            guard now, !reduceMotion else { return }
+            sweep = -1.2
+            withAnimation(.easeInOut(duration: 0.8).delay(0.05)) { sweep = 1.4 }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(plan.name), \(tier.name). \(price) \(plan.period). \(plan.pitch)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
