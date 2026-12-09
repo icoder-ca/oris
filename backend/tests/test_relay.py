@@ -89,7 +89,7 @@ def test_ready_turns_usage_ended(env):
             "stream_id": ready["stream_id"],
             "engine": "mock",
             "plan": "free",
-            "remaining_seconds": 2100,
+            "remaining_seconds": 1800,
         }
         uuid.UUID(ready["stream_id"])
         send_audio(ws, 12.5)
@@ -116,18 +116,18 @@ def test_ready_turns_usage_ended(env):
 
     # metering: one debit per 10 s of audio, then the partial at close (whole seconds only)
     assert of_type(messages, "usage") == [
-        {"type": "usage", "used_seconds": 10, "remaining_seconds": 2090},
-        {"type": "usage", "used_seconds": 12, "remaining_seconds": 2088},
+        {"type": "usage", "used_seconds": 10, "remaining_seconds": 1790},
+        {"type": "usage", "used_seconds": 12, "remaining_seconds": 1788},
     ]
-    assert messages[-1] == {"type": "ended", "seconds": 12, "remaining_seconds": 2088}
+    assert messages[-1] == {"type": "ended", "seconds": 12, "remaining_seconds": 1788}
     assert of_type(messages, "warning") == [] and of_type(messages, "limit") == []
     sid = ready["stream_id"]
     assert [(r.idempotency_key, r.bucket, r.seconds) for r in env.store.ledger] == [
-        (f"{sid}:0", "daily", 10),
-        (f"{sid}:1", "daily", 2),
+        (f"{sid}:0", "welcome", 10),
+        (f"{sid}:1", "welcome", 2),
     ]
     me = env.client.get("/v1/me", headers=user.headers).json()
-    assert me["usage"]["remaining_seconds"] == 2088 and me["usage"]["used_today_seconds"] == 12
+    assert me["usage"]["remaining_seconds"] == 1788 and me["usage"]["used_today_seconds"] == 12
 
 
 def test_listen_mode_and_other_languages(env):
@@ -158,7 +158,7 @@ def test_start_defaults_and_ping_pong(env):
         assert recv(ws) == {"type": "pong"}
         ws.send_text('{"type":"stop"}')
         messages, code = drain(ws)
-    assert messages == [{"type": "ended", "seconds": 0, "remaining_seconds": 2100}]
+    assert messages == [{"type": "ended", "seconds": 0, "remaining_seconds": 1800}]
     assert code == 1000 and env.store.ledger == []
 
 
@@ -354,8 +354,11 @@ def test_welcome_used_code_when_this_stream_finishes_the_welcome_allowance(make_
         messages, code = drain(ws)
     limit = of_type(messages, "limit")[0]
     assert (limit["code"], code) == ("welcome_used", 4402)
-    assert [(r.bucket, r.seconds) for r in env.store.ledger] == [("daily", 5), ("welcome", 5), ("welcome", 2)]
-    assert messages[-1]["seconds"] == 12
+    assert [(r.bucket, r.seconds) for r in env.store.ledger] == [("welcome", 7)]
+    assert messages[-1]["seconds"] == 7  # the 5 daily seconds wait for tomorrow
+    # still the paywall on the next try today; tomorrow the daily seconds are there
+    usage = env.client.get("/v1/me", headers=user.headers).json()["usage"]
+    assert (usage["remaining_seconds"], usage["phase"], usage["limit_code"]) == (0, "daily", "welcome_used")
 
 
 def test_paid_plan_bills_the_plan_bucket_and_reports_plan_limit(make_app, clock):
@@ -391,7 +394,7 @@ def test_client_vanishing_still_writes_the_final_debit(env):
         send_audio(ws, 13.7)
         ws.send_text('{"type":"ping"}')
         seen = read_until(ws, lambda m: m["type"] == "pong")  # the server has received all of it
-        assert of_type(seen, "usage") == [{"type": "usage", "used_seconds": 10, "remaining_seconds": 2090}]
+        assert of_type(seen, "usage") == [{"type": "usage", "used_seconds": 10, "remaining_seconds": 1790}]
         # ... and the client just goes away: no stop message
     wait_for(lambda: ledger_seconds(env.store) == 13)
     sid = ready["stream_id"]
@@ -471,8 +474,8 @@ def test_idle_for_90_seconds_closes_4408(make_app, mono):
         messages, code = drain(ws)
     assert code == 4408
     assert messages == [
-        {"type": "usage", "used_seconds": 3, "remaining_seconds": 2097},
-        {"type": "ended", "seconds": 3, "remaining_seconds": 2097},
+        {"type": "usage", "used_seconds": 3, "remaining_seconds": 1797},
+        {"type": "ended", "seconds": 3, "remaining_seconds": 1797},
     ]
     assert engine.closed == 1
 
@@ -503,7 +506,7 @@ def test_max_stream_length_is_two_hours(env, mono):
         mono.advance(7200)
         messages, code = drain(ws)
     assert code == 1000
-    assert messages[-1] == {"type": "ended", "seconds": 2, "remaining_seconds": 2098}
+    assert messages[-1] == {"type": "ended", "seconds": 2, "remaining_seconds": 1798}
 
 
 # ------------------------------------------------------- engine failures
@@ -671,7 +674,7 @@ def test_a_failed_debit_is_retried_with_the_same_key_and_never_double_charges(ma
     assert store.calls == [(f"{sid}:0", 10), (f"{sid}:0", 10), (f"{sid}:1", 10), (f"{sid}:2", 2)]
     assert [(r.idempotency_key, r.seconds) for r in store.ledger] == [
         (f"{sid}:0", 10), (f"{sid}:1", 10), (f"{sid}:2", 2)]
-    assert messages[-1] == {"type": "ended", "seconds": 22, "remaining_seconds": 2078}
+    assert messages[-1] == {"type": "ended", "seconds": 22, "remaining_seconds": 1778}
 
 
 def test_store_down_for_good_ends_the_stream_with_4500(make_app, clock, mono):
@@ -691,7 +694,7 @@ def test_store_down_for_good_ends_the_stream_with_4500(make_app, clock, mono):
         messages, code = drain(ws)
     assert code == 4500
     assert [(m["type"], m.get("code")) for m in messages] == [("error", "engine_unavailable"), ("ended", None)]
-    assert messages[-1] == {"type": "ended", "seconds": 0, "remaining_seconds": 2100}
+    assert messages[-1] == {"type": "ended", "seconds": 0, "remaining_seconds": 1800}
     assert store.ledger == []
     # 4 live attempts + 3 at close, always the same tick with the same amount
     assert store.calls == [(f"{sid}:0", 10)] * 7

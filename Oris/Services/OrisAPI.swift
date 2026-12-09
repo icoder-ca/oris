@@ -1,3 +1,4 @@
+import DeviceCheck
 import Foundation
 import Security
 
@@ -50,6 +51,10 @@ nonisolated struct APIUsage: Codable, Sendable, Equatable {
     var welcomeRemainingSeconds: Int?
     var bonusRemainingSeconds: Int?
     var usedTodaySeconds: Int?
+    /// welcome (the one-time minutes), daily or plan.
+    var phase: String?
+    /// Why nothing is left: welcome_used, daily_limit or plan_limit.
+    var limitCode: String?
 }
 
 nonisolated struct APIReferral: Codable, Sendable, Equatable {
@@ -64,6 +69,12 @@ nonisolated struct APIMe: Codable, Sendable {
     let plan: APIPlan
     let usage: APIUsage
     var referral: APIReferral?
+    /// The server hasn’t been able to confirm this is a real iPhone yet.
+    var needsDeviceCheck: Bool?
+}
+
+nonisolated struct APIDeviceCheck: Codable, Sendable {
+    let usage: APIUsage
 }
 
 nonisolated struct APIAuth: Codable, Sendable {
@@ -122,6 +133,7 @@ final class OrisAPI {
     private static let installKey = "oris.installID"
 
     var isConfigured: Bool { base != nil }
+    var hasSession: Bool { tokens != nil }
 
     /// Stable for this iPhone, kept in the Keychain so it survives a
     /// reinstall: the server uses it so free minutes can't be refilled by
@@ -157,12 +169,29 @@ final class OrisAPI {
         return auth.user
     }
 
-    func signInWithApple(identityToken: String, nonce: String, name: String?) async throws -> APIUser {
+    func signInWithApple(identityToken: String, nonce: String, name: String?, authorizationCode: String?) async throws -> APIUser {
         var body = ["identity_token": identityToken, "nonce": nonce, "install_id": installID]
+        if let authorizationCode { body["authorization_code"] = authorizationCode }
+        if let token = await Self.deviceToken() { body["device_token"] = token }
         if let name, !name.isEmpty { body["name"] = name }
         let auth: APIAuth = try await send("POST", "/v1/auth/apple", body: body, authorized: false)
         store(auth)
         return auth.user
+    }
+
+    /// Apple's word that this is a genuine iPhone running a genuine Oris. The
+    /// server uses it to give the 30 free minutes once per device, through
+    /// reinstalls, resets and new accounts. Nil on a simulator.
+    private static func deviceToken() async -> String? {
+        guard DCDevice.current.isSupported else { return nil }
+        return try? await DCDevice.current.generateToken().base64EncodedString()
+    }
+
+    /// Answers the server's `needs_device_check`. Nil when there's nothing to send.
+    func checkDevice() async throws -> APIUsage? {
+        guard let token = await Self.deviceToken() else { return nil }
+        let result: APIDeviceCheck = try await send("POST", "/v1/me/device", body: ["device_token": token])
+        return result.usage
     }
 
     func signOut() async {
@@ -210,8 +239,11 @@ final class OrisAPI {
 
     func me() async throws -> APIMe { try await send("GET", "/v1/me") }
 
-    func deleteAccount() async throws {
-        try await sendVoid("DELETE", "/v1/me")
+    func deleteAccount(reason: String?, comment: String?) async throws {
+        var body: [String: String] = [:]
+        if let reason { body["reason"] = reason }
+        if let comment, !comment.isEmpty { body["comment"] = String(comment.prefix(1000)) }
+        try await sendVoid("POST", "/v1/me/delete", body: body)
         clearTokens()
     }
 

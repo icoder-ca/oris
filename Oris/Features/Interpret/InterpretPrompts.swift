@@ -16,8 +16,8 @@ struct InterpretPrompts: ViewModifier {
         content
             .sheet(item: sheet) { prompt in
                 switch prompt {
-                case .limit(let code, let resetsAt):
-                    LimitSheet(code: code, resetsAt: resetsAt) { showPlans = true }
+                case .limit(_, let resetsAt):
+                    LimitSheet(resetsAt: resetsAt) { showPlans = true }
                 case .download:
                     DownloadSheet(pair: model.pair) {
                         // Apple shows its own download sheet for the pair.
@@ -44,17 +44,26 @@ struct InterpretPrompts: ViewModifier {
                 if case .message(let text) = model.prompt { Text(text) }
             }
             .fullScreenCover(isPresented: $showPlans) { PlansView() }
+            .fullScreenCover(item: paywall) { wall in PlansView(occasion: wall) }
             .translationTask(download) { session in
                 try? await session.prepareTranslation()
                 download = nil
             }
     }
 
-    /// Limit and download are sheets; the rest are alerts.
+    /// Free minutes are gone: the subscription page, every time.
+    private var paywall: Binding<PlansView.Occasion?> {
+        Binding {
+            guard case .limit(let code, let resetsAt) = model.prompt, code != "plan_limit" else { return nil }
+            return PlansView.Occasion(welcomeEnded: code == "welcome_used", back: resetsAt)
+        } set: { if $0 == nil { model.prompt = nil } }
+    }
+
+    /// Limit (for subscribers) and download are sheets; the rest are alerts.
     private var sheet: Binding<InterpretViewModel.Prompt?> {
         Binding {
             switch model.prompt {
-            case .limit, .download: model.prompt
+            case .limit("plan_limit", _), .download: model.prompt
             default: nil
             }
         } set: { model.prompt = $0 }
@@ -77,66 +86,35 @@ extension View {
 
 // MARK: - Limit
 
-/// The cloud allowance is spent. Says when it comes back, and offers the
-/// two ways forward: Premium, or carrying on with the on-device engine.
+/// A subscriber's hours are spent. Free minutes running out shows the plans
+/// themselves (see PlansView); this is for people who already pay.
 private struct LimitSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let code: String
     let resetsAt: Date?
     var seePlans: () -> Void
 
-    private var title: String {
-        switch code {
-        case "plan_limit": "You’ve used this month’s hours"
-        default: "That’s today’s 5 minutes"
-        }
-    }
-
-    private var detail: String {
-        guard let resetsAt, resetsAt > .now else {
-            return code == "plan_limit" ? "Your hours refill with your next billing period." : "They’re back tomorrow."
-        }
-        let sameDay = Calendar.current.isDate(resetsAt, inSameDayAs: .now)
-        let when = sameDay
-            ? "at \(resetsAt.formatted(date: .omitted, time: .shortened))"
-            : "on \(resetsAt.formatted(.dateTime.weekday(.wide).hour().minute()))"
-        return code == "plan_limit" ? "Your hours refill \(when)." : "They’re back \(when)."
+    private var refill: String {
+        guard let resetsAt, resetsAt > .now else { return "They refill with your next billing period." }
+        return "They refill \(resetsAt.formatted(.dateTime.weekday(.wide).month(.wide).day()))."
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(title)
+                Text("You’ve used this month’s hours")
                     .font(.orisDisplay(.title, weight: .light))
                     .foregroundStyle(OrisTheme.ink)
-                Text("\(detail) Until then Oris keeps interpreting on your iPhone, no minutes needed.")
+                Text("\(refill) Until then, pick On iPhone as your model to keep interpreting without minutes.")
                     .font(.orisLabel(.subheadline, weight: .regular))
                     .foregroundStyle(OrisTheme.graphite)
                     .fixedSize(horizontal: false, vertical: true)
             }
-
-            if code != "plan_limit" {
-                VStack(alignment: .leading, spacing: 11) {
-                    Text("WITH PREMIUM")
-                        .font(.oris(11, weight: .bold, relativeTo: .caption2))
-                        .tracking(1.6)
-                        .foregroundStyle(.secondary)
-                    value("clock", "Ten hours every month")
-                    value("person.2.wave.2", "Both speakers told apart for you")
-                    value("globe", "Every accent, 50+ languages")
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .orisTile(radius: 22)
-            }
-
             Spacer(minLength: 0)
-
             Button {
                 dismiss()
                 seePlans()
             } label: {
-                Text("See Premium")
+                Text("See plans")
                     .font(.orisLabel(.body, weight: .bold))
                     .foregroundStyle(OrisTheme.onInk)
                     .frame(maxWidth: .infinity)
@@ -144,32 +122,11 @@ private struct LimitSheet: View {
                     .background(OrisTheme.ink, in: .capsule)
             }
             .buttonStyle(PressScaleStyle())
-            Button { dismiss() } label: {
-                Text("Keep going on iPhone")
-                    .font(.orisLabel(.subheadline, weight: .bold))
-                    .foregroundStyle(OrisTheme.graphite)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 36)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
         }
         .padding(24)
         .padding(.top, 14)
-        .presentationDetents([.height(code == "plan_limit" ? 300 : 470)])
+        .presentationDetents([.height(270)])
         .presentationDragIndicator(.visible)
-    }
-
-    private func value(_ symbol: String, _ text: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .regular))
-                .foregroundStyle(OrisTheme.violet)
-                .frame(width: 22)
-            Text(text)
-                .font(.orisLabel(.subheadline, weight: .medium))
-                .foregroundStyle(OrisTheme.ink)
-        }
     }
 }
 

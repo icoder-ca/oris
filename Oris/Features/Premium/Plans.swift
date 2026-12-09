@@ -56,7 +56,33 @@ struct PlansView: View {
     /// Shown on its own (from the minutes sheet) or pushed (from Profile).
     var showsClose = true
 
-    init(initial: String? = nil, showsClose: Bool = true) {
+    /// Why the page is up by itself: free minutes just ran out.
+    struct Occasion: Identifiable, Equatable {
+        /// The 30 one-time minutes are gone, rather than today's 5.
+        let welcomeEnded: Bool
+        /// When the next free minutes arrive.
+        let back: Date?
+        var id: Bool { welcomeEnded }
+
+        var eyebrow: String {
+            welcomeEnded ? "THAT’S YOUR \(UsageMeter.welcomeMinutes) FREE MINUTES" : "THAT’S TODAY’S \(UsageMeter.dailyMinutes) FREE MINUTES"
+        }
+
+        var next: String {
+            let minutes = "\(UsageMeter.dailyMinutes) free minutes"
+            guard let back, back > .now else { return "You get \(minutes) every day. Keep talking now with Premium." }
+            let time = back.formatted(date: .omitted, time: .shortened)
+            let day = Calendar.current.isDateInToday(back) ? "today" : "tomorrow"
+            return welcomeEnded
+                ? "You get \(minutes) every day, starting \(day) at \(time). Keep talking now with Premium."
+                : "\(UsageMeter.dailyMinutes) more arrive \(day) at \(time). Keep talking now with Premium."
+        }
+    }
+
+    private let occasion: Occasion?
+
+    init(initial: String? = nil, showsClose: Bool = true, occasion: Occasion? = nil) {
+        self.occasion = occasion
         _selected = State(initialValue: initial ?? OrisPlan.all[0].id)
         self.showsClose = showsClose
     }
@@ -120,32 +146,16 @@ struct PlansView: View {
 
     private var topBar: some View {
         HStack {
-            Button { dismiss() } label: {
-                Image(systemName: showsClose ? "xmark" : "chevron.backward")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(OrisTheme.ink)
-                    .frame(width: 42, height: 42)
-                    .glassEffect(.regular.interactive(), in: .circle)
+            // On its own page the X sits top right; pushed from Profile, back is on the left.
+            if showsClose {
+                restoreButton
+                Spacer()
+                leaveButton("xmark", "Close")
+            } else {
+                leaveButton("chevron.backward", "Back")
+                Spacer()
+                restoreButton
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(showsClose ? "Close" : "Back")
-            Spacer()
-            Button {
-                Task {
-                    await store.restore()
-                    notice = store.isPremium
-                        ? Notice(title: "You’re Premium", message: "Your subscription is active on this iPhone.")
-                        : Notice(title: "Nothing to restore", message: store.lastError ?? "No active Oris subscription was found for this Apple Account.")
-                }
-            } label: {
-                Text("Restore")
-                    .font(.orisLabel(.subheadline, weight: .semibold))
-                    .foregroundStyle(OrisTheme.ink)
-                    .padding(.horizontal, 16)
-                    .frame(height: 42)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-            }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, OrisTheme.gutter)
         .padding(.top, 6)
@@ -160,11 +170,42 @@ struct PlansView: View {
         }
     }
 
+    private func leaveButton(_ symbol: String, _ label: String) -> some View {
+        Button { dismiss() } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(OrisTheme.ink)
+                .frame(width: 42, height: 42)
+                .glassEffect(.regular.interactive(), in: .circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private var restoreButton: some View {
+        Button {
+            Task {
+                await store.restore()
+                notice = store.isPremium
+                    ? Notice(title: "You’re Premium", message: "Your subscription is active on this iPhone.")
+                    : Notice(title: "Nothing to restore", message: store.lastError ?? "No active Oris subscription was found for this Apple Account.")
+            }
+        } label: {
+            Text("Restore")
+                .font(.orisLabel(.subheadline, weight: .semibold))
+                .foregroundStyle(OrisTheme.ink)
+                .padding(.horizontal, 16)
+                .frame(height: 42)
+                .glassEffect(.regular.interactive(), in: .capsule)
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: Hero
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("ORIS PREMIUM")
+            Text(occasion?.eyebrow ?? "ORIS PREMIUM")
                 .font(.oris(11, weight: .bold, relativeTo: .caption2))
                 .tracking(2)
                 .foregroundStyle(OrisTheme.violet)
@@ -172,7 +213,7 @@ struct PlansView: View {
                 .font(.orisDisplay(.largeTitle, weight: .light))
                 .foregroundStyle(OrisTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Ten hours of live interpreting every month, for the trips, friendships and work that used to stop at hello.")
+            Text(occasion?.next ?? "Ten hours of live interpreting every month, for the trips, friendships and work that used to stop at hello.")
                 .font(.orisLabel(.body, weight: .regular))
                 .foregroundStyle(OrisTheme.graphite)
                 .fixedSize(horizontal: false, vertical: true)

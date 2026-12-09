@@ -9,12 +9,16 @@ import Observation
 /// and ticks down between server updates so the chip moves smoothly.
 @Observable
 final class UsageMeter {
-    static let welcomeAllowance = 5 * 60
+    /// A new account's free minutes, once. Then `dailyMinutes` every day.
+    static let welcomeMinutes = 30
+    static let dailyMinutes = 5
 
-    private(set) var remainingSeconds = UsageMeter.welcomeAllowance
-    private(set) var allowanceSeconds = UsageMeter.welcomeAllowance
-    private(set) var dailyRemainingSeconds: Int?
-    private(set) var welcomeRemainingSeconds: Int?
+    private(set) var remainingSeconds = UsageMeter.welcomeMinutes * 60
+    private(set) var allowanceSeconds = UsageMeter.welcomeMinutes * 60
+    /// Still on the one-time minutes.
+    private(set) var isWelcome = true
+    /// Why nothing is left, in the server's words.
+    private(set) var limitCode: String?
     private(set) var resetsAt: Date?
     private(set) var planID = "free"
     /// True once the server has told us the balance. Until then the app
@@ -22,6 +26,8 @@ final class UsageMeter {
     private(set) var isLive = false
 
     var isPremium: Bool { planID != "free" }
+    /// Nothing left to spend, and nothing has come back since we last heard.
+    var isOut: Bool { isLive && remainingSeconds <= 0 && (resetsAt ?? .distantFuture) > .now }
     var standardSecondsLeft: Int { remainingSeconds }
     var standardMinutesLeft: Int { Int((Double(remainingSeconds) / 60).rounded(.up)) }
     var standardFraction: Double {
@@ -36,11 +42,39 @@ final class UsageMeter {
         }
     }
 
+    /// When more minutes come, in a few words: "Refills at 7:00 PM".
+    var refillLine: String {
+        if isPremium {
+            guard let resetsAt else { return "Refills every month" }
+            return "Refills \(resetsAt.formatted(.dateTime.month(.abbreviated).day()))"
+        }
+        if isWelcome { return "Then \(Self.dailyMinutes) free every day" }
+        guard let resetsAt, resetsAt > .now else { return "\(Self.dailyMinutes) free every day" }
+        let time = resetsAt.formatted(date: .omitted, time: .shortened)
+        return remainingSeconds > 0 ? "Refills at \(time)" : "\(Self.dailyMinutes) more at \(time)"
+    }
+
+    /// What the number of minutes is out of: "of 30 free minutes".
+    var allowanceLine: String {
+        if isPremium { return "minutes left this month" }
+        return isWelcome ? "of \(Self.welcomeMinutes) free minutes left" : "of \(Self.dailyMinutes) minutes left today"
+    }
+
+    /// Signed out: back to what a new person sees.
+    func reset() {
+        remainingSeconds = Self.welcomeMinutes * 60
+        allowanceSeconds = Self.welcomeMinutes * 60
+        isWelcome = true
+        resetsAt = nil
+        planID = "free"
+        isLive = false
+    }
+
     func apply(_ usage: APIUsage, plan: APIPlan) {
         remainingSeconds = max(0, usage.remainingSeconds)
         allowanceSeconds = max(usage.allowanceSeconds, usage.remainingSeconds, 1)
-        dailyRemainingSeconds = usage.dailyRemainingSeconds
-        welcomeRemainingSeconds = usage.welcomeRemainingSeconds
+        isWelcome = usage.phase == "welcome"
+        limitCode = usage.limitCode
         resetsAt = usage.resetsAt
         planID = plan.id
         isLive = true
@@ -51,6 +85,14 @@ final class UsageMeter {
         remainingSeconds = max(0, seconds)
         allowanceSeconds = max(allowanceSeconds, remainingSeconds)
         isLive = true
+    }
+
+    /// The stream ended because the minutes did.
+    func runOut(code: String, resetsAt: Date?) {
+        setRemaining(0)
+        isWelcome = false
+        limitCode = code
+        self.resetsAt = resetsAt ?? self.resetsAt
     }
 
     /// A local tick between server updates.

@@ -3,9 +3,8 @@ import CryptoKit
 import Foundation
 import Observation
 
-/// Who is using Oris and what they're entitled to. Every install starts as
-/// an anonymous guest (so minutes are counted from the first tap); Sign in
-/// with Apple turns that guest into an account that follows them.
+/// Who is using Oris and what they're entitled to. Sign in with Apple is the
+/// only way in, and the account follows them from iPhone to iPhone.
 @Observable
 final class Account {
     private(set) var user: APIUser?
@@ -27,6 +26,7 @@ final class Account {
         didSet { UserDefaults.standard.set(rememberedSignIn, forKey: Account.signedInKey) }
     }
     private static let signedInKey = "oris.signedInWithApple"
+    private static let lastUserKey = "oris.lastUserID"
 
     /// Oris is only usable with an account: everyone signs in with Apple first.
     var needsSignIn: Bool { isConnected && !isSignedIn && !rememberedSignIn }
@@ -54,9 +54,23 @@ final class Account {
 
     /// Fetches plan and minutes. Safe to call often; quiet when offline.
     func refresh() async {
-        guard isConnected, let me = try? await api.me() else { return }
+        // Nobody is signed in: the welcome screen is up and there's nothing to ask.
+        guard isConnected, api.hasSession || rememberedSignIn || Self.allowsGuest else { return }
+        guard let me = try? await api.me() else { return }
         apply(me)
+        if me.needsDeviceCheck == true, let checked = try? await api.checkDevice() {
+            usage.apply(checked, plan: plan)
+        }
     }
+
+    /// Design work without signing in (-OrisSkipWelcome).
+    private static let allowsGuest: Bool = {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-OrisSkipWelcome")
+        #else
+        false
+        #endif
+    }()
 
     private func apply(_ me: APIMe) {
         user = me.user
@@ -93,7 +107,12 @@ final class Account {
         let name = credential.fullName.map { PersonNameComponentsFormatter().string(from: $0) }
         isWorking = true
         defer { isWorking = false }
-        _ = try await api.signInWithApple(identityToken: token, nonce: rawNonce, name: name)
+        let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+        let signedIn = try await api.signInWithApple(identityToken: token, nonce: rawNonce, name: name, authorizationCode: code)
+        // Conversations on this iPhone belong to whoever was signed in before.
+        // Someone else signing in must not see them, or upload them as theirs.
+        if let last = UserDefaults.standard.string(forKey: Self.lastUserKey), last != signedIn.id { sessions.removeAll() }
+        UserDefaults.standard.set(signedIn.id, forKey: Self.lastUserKey)
         rememberedSignIn = true
         await refresh()
         await syncSessions()
@@ -115,19 +134,25 @@ final class Account {
         defer { isWorking = false }
         await api.signOut()
         user = nil
+        plan = APIPlan(id: "free")
+        usage.reset()
         rememberedSignIn = false
-        // Back to this iPhone's guest account.
-        await refresh()
     }
 
-    func deleteAccount() async throws {
+    /// Everything Oris holds about this person goes: on the server, at Apple,
+    /// and on this iPhone. The reason is optional and isn't tied to them.
+    func deleteAccount(reason: String?, comment: String?) async throws {
         isWorking = true
         defer { isWorking = false }
-        try await api.deleteAccount()
+        try await api.deleteAccount(reason: reason, comment: comment)
         sessions.removeAll()
+        UserDefaults.standard.removeObject(forKey: Vocabulary.key)
+        UserDefaults.standard.removeObject(forKey: Self.lastUserKey)
         user = nil
+        referral = nil
+        plan = APIPlan(id: "free")
+        usage.reset()
         rememberedSignIn = false
-        await refresh()
     }
 
     // MARK: Referrals and feedback

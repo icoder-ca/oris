@@ -157,14 +157,14 @@ struct WelcomeView: View {
 
 // MARK: - Pieces
 
-/// The gift: 5 free minutes a day, with a slow shine crossing it.
+/// The gift: 30 free minutes, then 5 a day, with a slow shine crossing it.
 private struct FreeMinutesBadge: View {
     @State private var shine = false
 
     var body: some View {
         HStack(spacing: 8) {
             Text(verbatim: "🎁").font(.system(size: 15))
-            Text("5 free minutes every day")
+            Text("\(UsageMeter.welcomeMinutes) free minutes, then \(UsageMeter.dailyMinutes) every day")
                 .font(.orisLabel(.footnote, weight: .bold))
                 .foregroundStyle(.white)
         }

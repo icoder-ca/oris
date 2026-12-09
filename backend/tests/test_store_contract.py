@@ -1,7 +1,7 @@
 """One behaviour suite for every Store implementation.
 
 Always runs against MemoryStore. When ORIS_TEST_PG_DSN points at a Postgres
-with migrations/001_init.sql and 002_v1_1.sql applied, the same tests also run against
+with every file in migrations/ applied, the same tests also run against
 SupabaseStore talking to the real SQL functions (see README, "SQL parity
 tests"), plus a randomized Memory-vs-SQL comparison at the bottom.
 """
@@ -17,7 +17,7 @@ from typing import Any, Optional
 import pytest
 
 from app.metering import Limits
-from app.models import NotificationMeta, StoreConfig, TransactionUpdate
+from app.models import NotificationMeta, StoreConfig, TransactionUpdate, hash_subject
 from app.store import MemoryStore, StoreError, SupabaseStore
 from app.store import base
 
@@ -140,13 +140,13 @@ async def test_apple_sign_in_upgrades_the_anonymous_user_in_place(h):
     user = await h.store.apple_sign_in(I1, "apple-sub-1", "a@example.com", "Ada")
     assert user.id == anon.id  # same row: sessions and usage simply stay
     assert (user.is_anonymous, user.email, user.name) == (False, "a@example.com", "Ada")
-    assert (await h.store.get_balance(user.id, I1)).daily_remaining == 180
+    assert (await h.store.get_balance(user.id, I1)).welcome_remaining == 1680
     assert len(await h.store.list_sessions(user.id, None)) == 1
     # the install no longer has an anonymous user: device auth makes a new one,
     # and it does not get a refill
     fresh = await h.store.device_sign_in(I1, "ios", "1.0")
     assert fresh.id != user.id and fresh.is_anonymous
-    assert (await h.store.get_balance(fresh.id, I1)).daily_remaining == 180
+    assert (await h.store.get_balance(fresh.id, I1)).welcome_remaining == 1680
 
 
 async def test_apple_sign_in_without_prior_device_user_creates_one(h):
@@ -166,7 +166,7 @@ async def test_apple_sign_in_merges_anonymous_user_into_existing_account(h):
     anon = await h.store.device_sign_in(I2, "ios", "1.0")
     await h.store.upsert_session(anon.id, session(title="new"))
     await h.store.grant_bonus(anon.id, 900, "pack:1", "pack")
-    await h.store.debit(anon.id, I2, 2200, "s:0")  # 300 daily, 1800 welcome, 100 bonus
+    await h.store.debit(anon.id, I2, 1900, "s:0")  # 1800 welcome, 100 bonus
     await h.store.apply_transaction(tx("2000", plan="trip", days=7), user_id=anon.id)
 
     merged = await h.store.apple_sign_in(I2, "apple-sub-1", None, "Ignored")
@@ -210,7 +210,7 @@ async def test_delete_user_keeps_an_anonymised_ledger(h):
     # paid subscription can be restored onto the new account
     again = await h.store.device_sign_in(I1, "ios", "1.0")
     b = await h.store.get_balance(again.id, I1)
-    assert again.id != user.id and (b.daily_remaining, b.welcome_remaining) == (0, 1700)
+    assert again.id != user.id and (b.daily_remaining, b.welcome_remaining) == (0, 1400)
     await h.store.apply_transaction(tx("3000"), user_id=again.id)
     assert (await h.store.get_balance(again.id, I1)).plan == "monthly"
 
@@ -262,19 +262,19 @@ async def test_refresh_token_expiry_and_family_revocation(h):
 async def test_debit_spend_order_idempotency_and_zero_rows(h):
     user = await h.store.device_sign_in(I1, "ios", "1.0")
     await h.store.grant_bonus(user.id, 60, "pack:1", "pack")
-    first = await h.store.debit(user.id, I1, 2130, "s1:0")
-    assert (first.debited, first.replayed) == (2130, False)
-    assert first.by_bucket == {"daily": 300, "welcome": 1800, "bonus": 30}
-    assert first.balance.remaining == 30 and first.balance.used_today == 2130
-    replay = await h.store.debit(user.id, I1, 2130, "s1:0")
-    assert (replay.debited, replay.replayed, replay.by_bucket) == (2130, True, first.by_bucket)
+    first = await h.store.debit(user.id, I1, 1830, "s1:0")
+    assert (first.debited, first.replayed) == (1830, False)
+    assert first.by_bucket == {"welcome": 1800, "bonus": 30}
+    assert first.balance.remaining == 30 and first.balance.used_today == 1830
+    replay = await h.store.debit(user.id, I1, 1830, "s1:0")
+    assert (replay.debited, replay.replayed, replay.by_bucket) == (1830, True, first.by_bucket)
     over = await h.store.debit(user.id, I1, 100, "s1:1")
     assert (over.debited, over.by_bucket, over.balance.remaining) == (30, {"bonus": 30}, 0)
     empty = await h.store.debit(user.id, I1, 100, "s1:2")
     assert (empty.debited, empty.replayed, empty.by_bucket) == (0, False, {})
     debits = [(r["idempotency_key"], r["bucket"], r["seconds"]) for r in h.ledger() if r["kind"] == "debit"]
     assert debits == [
-        ("s1:0", "daily", 300), ("s1:0", "welcome", 1800), ("s1:0", "bonus", 30),
+        ("s1:0", "welcome", 1800), ("s1:0", "bonus", 30),
         ("s1:1", "bonus", 30), ("s1:2", "bonus", 0),
     ]
     # the spent zero-second key can never charge later
@@ -298,8 +298,11 @@ async def test_debit_rejects_bad_input(h):
 
 
 async def test_daily_resets_at_utc_midnight_and_max_rule(h):
-    h.clock.set(datetime(2026, 12, 6, 23, 59, 30, tzinfo=UTC))
+    h.clock.set(datetime(2026, 12, 5, 12, 0, 0, tzinfo=UTC))
     a = await h.store.device_sign_in(I1, "ios", "1.0")
+    used_up = await h.store.debit(a.id, I1, 1800, "w:0")
+    assert (used_up.balance.remaining, used_up.balance.phase, used_up.balance.welcome_today) == (0, "daily", 1800)
+    h.clock.set(datetime(2026, 12, 6, 23, 59, 30, tzinfo=UTC))
     await h.store.debit(a.id, I1, 200, "s:0")
     b = await h.store.get_balance(a.id, I1)
     assert (b.daily_remaining, b.resets_at) == (100, datetime(2026, 12, 7, tzinfo=UTC))
@@ -307,7 +310,7 @@ async def test_daily_resets_at_utc_midnight_and_max_rule(h):
     assert (await h.store.get_balance(a.id, I2)).daily_remaining == 100
     other = await h.store.device_sign_in(I2, "ios", "1.0")
     assert (await h.store.get_balance(other.id, I1)).daily_remaining == 100
-    assert (await h.store.get_balance(other.id, I2)).daily_remaining == 300
+    assert (await h.store.get_balance(other.id, I2)).welcome_remaining == 1800
     h.clock.set(datetime(2026, 12, 7, 0, 0, 0, tzinfo=UTC))
     b = await h.store.get_balance(a.id, I1)
     assert (b.daily_remaining, b.used_today, b.resets_at) == (300, 0, datetime(2026, 12, 8, tzinfo=UTC))
@@ -326,7 +329,7 @@ async def test_paid_plan_spend_order_period_and_per_entitlement_usage(h):
     assert spent.by_bucket == {"plan": 36000, "bonus": 50}
     assert [r["entitlement_id"] for r in h.ledger() if r["kind"] == "debit"] == ["4000", None]
     # the free buckets were not touched while paid
-    assert (spent.balance.daily_remaining, spent.balance.welcome_remaining) == (300, 1800)
+    assert (spent.balance.daily_remaining, spent.balance.welcome_remaining) == (0, 1800)
     # next billing month: plan refills, anchored on Jan 31 -> Feb 28 -> Mar 31
     h.clock.set(datetime(2027, 2, 28, 10, 30, tzinfo=UTC))
     b = await h.store.get_balance(a.id, I1)
@@ -341,14 +344,16 @@ async def test_paid_plan_spend_order_period_and_per_entitlement_usage(h):
     assert (await h.store.get_balance(a.id, I1)).plan == "free"
 
 
-async def test_trip_pass_week(h):
+async def test_trip_pass_is_a_month(h):
     a = await h.store.device_sign_in(I1, "ios", "1.0")
-    await h.store.apply_transaction(tx("5000", plan="trip", days=7), user_id=a.id)
-    h.clock.advance(days=3)
+    await h.store.apply_transaction(tx("5000", plan="trip", days=31), user_id=a.id)
+    h.clock.advance(days=10)
     b = await h.store.get_balance(a.id, I1)
-    assert (b.plan, b.period, b.allowance_seconds, b.resets_at) == ("trip", "week", 10800, T0 + timedelta(days=7))
+    assert (b.plan, b.period, b.allowance_seconds, b.resets_at) == ("trip", "month", 10800, T0 + timedelta(days=31))
     assert (await h.store.debit(a.id, I1, 11000, "s:0")).debited == 10800
-    h.clock.set(T0 + timedelta(days=7))
+    h.clock.advance(days=8)  # it used to refill every 7 days
+    assert (await h.store.get_balance(a.id, I1)).plan_remaining == 0
+    h.clock.set(T0 + timedelta(days=31))
     assert (await h.store.get_balance(a.id, I1)).plan == "free"
 
 
@@ -626,6 +631,79 @@ async def test_free_clarify_limit_is_configurable_and_unknown_users_are_errors(c
             await harness.close()
 
 
+# ---------------------------------------------------------- farming free minutes
+
+
+async def test_deleting_the_account_never_restarts_the_welcome_on_any_phone(h):
+    user = await h.store.apple_sign_in(I1, "apple-sub-1", None, None)
+    await h.store.debit(user.id, I1, 1800, "s:0")
+    await h.store.delete_user(user.id)
+    # same Apple account, fresh sign-up, brand-new phone
+    again = await h.store.apple_sign_in(I2, "apple-sub-1", None, None)
+    assert again.id != user.id
+    b = await h.store.get_balance(again.id, I2)
+    assert (b.remaining, b.welcome_remaining, b.welcome_today) == (0, 0, 1800)
+    h.clock.advance(days=1)
+    assert (await h.store.get_balance(again.id, I2)).remaining == 300
+    # ... and the daily ones are used up for both phones at once
+    await h.store.debit(again.id, I2, 300, "s:1")
+    await h.store.delete_user(again.id)
+    third = await h.store.apple_sign_in(I3, "apple-sub-1", None, None)
+    assert (await h.store.get_balance(third.id, I3)).remaining == 0
+    # a different Apple account on the phone that already had its minutes
+    puppet = await h.store.apple_sign_in(I1, "apple-sub-2", None, None)
+    assert (await h.store.get_balance(puppet.id, I1)).welcome_remaining == 0
+
+
+async def test_install_access_states(h):
+    subject = hash_subject("apple-sub-1")
+    user = await h.store.apple_sign_in(I1, "apple-sub-1", None, None)
+    assert await h.store.install_access(I1) is None
+    assert await h.store.subject_had_trial(subject) is False
+    for state, expected in [("unverified", 300), ("spent", 300), ("granted", 1800)]:
+        await h.store.set_install_access(I1, state, subject)
+        assert await h.store.install_access(I1) == state
+        assert (await h.store.get_balance(user.id, I1)).remaining == expected
+    assert await h.store.subject_had_trial(subject) is True
+    with pytest.raises(StoreError):
+        await h.store.set_install_access(I1, "nonsense", subject)
+
+
+async def test_a_block_outlives_the_account_and_leaves_paid_time_alone(h):
+    user = await h.store.apple_sign_in(I1, "apple-sub-1", None, None)
+    await h.store.grant_bonus(user.id, 600, "pack:1", "pack")
+    await h.store.debit(user.id, I1, 10, "s:0")
+    await h.store.debit(user.id, I2, 10, "s:1")
+    assert await h.store.block_user(user.id, "farming") == 3  # two installs and the Apple account
+    b = await h.store.get_balance(user.id, I1)
+    assert (b.remaining, b.access) == (0, "blocked")
+    assert (await h.store.debit(user.id, I1, 10, "s:2")).debited == 0
+    await h.store.set_install_access(I1, "granted", None)  # a later device check cannot lift it
+    assert await h.store.install_access(I1) == "blocked"
+    await h.store.delete_user(user.id)
+    h.clock.advance(days=2)
+    back = await h.store.apple_sign_in(I3, "apple-sub-1", None, None)  # same Apple account, new phone
+    assert (await h.store.get_balance(back.id, I3)).remaining == 0
+    puppet = await h.store.apple_sign_in(I2, "apple-sub-2", None, None)  # new Apple account, same phone
+    assert (await h.store.get_balance(puppet.id, I2)).remaining == 0
+    await h.store.apply_transaction(tx("7000", purchase=h.clock()), user_id=back.id)
+    assert (await h.store.get_balance(back.id, I3)).remaining == 36000
+    with pytest.raises(StoreError):
+        await h.store.block_user(str(uuid.uuid4()), "nobody")
+
+
+async def test_apple_token_and_deletion_reason(h):
+    user = await h.store.apple_sign_in(I1, "apple-sub-1", None, None)
+    assert await h.store.apple_token(user.id) is None
+    await h.store.save_apple_token(user.id, "r1")
+    await h.store.save_apple_token(user.id, "r2")
+    assert await h.store.apple_token(user.id) == "r2"
+    await h.store.add_deletion_reason("price", None, "free", 3)
+    await h.store.delete_user(user.id)
+    assert await h.store.apple_token(user.id) is None
+    assert h.count("deletion_reasons") == 1 and h.count("apple_tokens") == 0
+
+
 # ---------------------------------------------- Memory vs SQL, randomized
 
 
@@ -697,14 +775,34 @@ if PG_DSN:  # only collected when a Postgres is available (no skips in the defau
                     note = NotificationMeta(f"n:{rng.randrange(60)}", "DID_RENEW")
                     assert await mem.store.apply_transaction(update, notification=note) == await sql.store.apply_transaction(
                         update, notification=note)
+            elif roll < 0.94:
+                # sign in with one of two Apple accounts: upgrades, merges, hops installs
+                idx = rng.randrange(len(users))
+                sub_ = rng.choice(["apple-a", "apple-b"])
+                m = (await mem.store.apple_sign_in(inst, sub_, None, None)).id
+                s = (await sql.store.apple_sign_in(inst, sub_, None, None)).id
+                users[idx] = (m, s)
+                for i, (mem_id, sql_id) in enumerate(users):  # merged away?
+                    gone = await mem.store.get_user(mem_id) is None
+                    assert gone == (await sql.store.get_user(sql_id) is None)
+                    if gone:
+                        users[i] = (m, s)
+            elif roll < 0.96:
+                state = rng.choice(["granted", "spent", "unverified", "blocked"])
+                for side in (mem, sql):
+                    await side.store.set_install_access(inst, state, hash_subject("apple-a"))
+            elif roll < 0.965:
+                assert await mem.store.block_user(mem_id, "t") == await sql.store.block_user(sql_id, "t")
             else:
                 # account deleted, then the install signs in again as a new user
                 idx = rng.randrange(len(users))
                 await mem.store.delete_user(users[idx][0])
                 await sql.store.delete_user(users[idx][1])
                 target = installs[idx % len(installs)]
-                users[idx] = ((await mem.store.device_sign_in(target, "ios", "1")).id,
-                              (await sql.store.device_sign_in(target, "ios", "1")).id)
+                old = users[idx]
+                fresh = ((await mem.store.device_sign_in(target, "ios", "1")).id,
+                         (await sql.store.device_sign_in(target, "ios", "1")).id)
+                users = [fresh if u == old else u for u in users]
             await compare()
 
         def shape(rows: list[dict]) -> list[tuple]:

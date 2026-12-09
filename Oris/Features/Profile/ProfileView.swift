@@ -17,10 +17,15 @@ struct ProfileView: View {
     @State private var showUsage = false
     @State private var sheet: ProfileSheet?
     @State private var note: Note?
-    @State private var confirmDelete = false
+    @State private var showDelete = false
     @State private var confirmSignOut = false
     @State private var redeeming = false
     @Namespace private var zoom
+    @Environment(\.openURL) private var openURL
+    @Environment(\.colorScheme) private var scheme
+
+    /// Opens the App Store straight on the "write a review" form.
+    private static let reviewPage = URL(string: "https://apps.apple.com/app/id6844810831?action=write-review")!
 
     private struct Note { let title: String; let message: String }
 
@@ -107,6 +112,9 @@ struct ProfileView: View {
                         } label: {
                             ProfileTile(emoji: "🌗", title: "Appearance", detail: appearance.title, indicator: .menu)
                         }
+                        Button { openURL(Self.reviewPage) } label: {
+                            ProfileTile(emoji: "⭐️", title: "Rate us", detail: "On the App Store")
+                        }
                         Button { sheet = .help } label: {
                             ProfileTile(emoji: "🛟", title: "Help", detail: "Questions & feedback")
                         }
@@ -181,26 +189,21 @@ struct ProfileView: View {
             .confirmationDialog("Sign out of Oris?", isPresented: $confirmSignOut, titleVisibility: .visible) {
                 Button("Sign out") { Task { await account.signOut() } }
             } message: {
-                Text("Sessions saved to your account stay there. This iPhone goes back to a guest.")
-            }
-            .confirmationDialog("Delete your Oris account?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete account", role: .destructive) {
-                    Task {
-                        do {
-                            try await account.deleteAccount()
-                            note = Note(title: "Account deleted", message: "Your sessions and account are gone. A subscription, if you have one, is managed in Settings › Apple Account › Subscriptions.")
-                        } catch {
-                            note = Note(title: "Couldn’t delete the account", message: error.localizedDescription)
-                        }
-                    }
-                }
-            } message: {
-                Text("Your saved sessions and remaining minutes are removed for good. This can’t be undone.")
+                Text("Your sessions and minutes stay with your account. Sign back in with Apple to pick up where you left off.")
             }
             .alert(note?.title ?? "", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) {
                 Button("OK") { note = nil }
             } message: {
                 Text(note?.message ?? "")
+            }
+            .fullScreenCover(isPresented: $showDelete) {
+                // Gone: back out to the welcome screen. Stayed: nothing changes.
+                if account.needsSignIn { dismiss() }
+            } content: {
+                DeleteAccountView()
+            }
+            .onChange(of: account.needsSignIn) { _, signedOut in
+                if signedOut && !showDelete { dismiss() }
             }
             .sensoryFeedback(.selection, trigger: model.autoSpeak)
             .sensoryFeedback(.selection, trigger: keepTranscripts)
@@ -217,34 +220,44 @@ struct ProfileView: View {
 
     // MARK: Pieces
 
-    /// Shown once there is an account to leave or delete. A guest has
-    /// nothing on the server but a minute count.
-    @ViewBuilder private var accountActions: some View {
-        if account.isSignedIn {
-            HStack(spacing: 12) {
-                capsule("Sign out", color: OrisTheme.ink, border: OrisTheme.ink.opacity(0.18)) { confirmSignOut = true }
-                capsule("Delete my account", color: .red, border: Color.red.opacity(0.35)) { confirmDelete = true }
+    /// Sign out and Delete my account, side by side: AeroSIM's frosted
+    /// capsules, down to the fill, the stroke and the red.
+    private var accountActions: some View {
+        HStack(spacing: 12) {
+            Button { confirmSignOut = true } label: {
+                Text("Sign out")
+                    .modifier(FrostedCapsule(stroke: scheme == .dark ? .white.opacity(0.18) : .black.opacity(0.12)))
+                    .foregroundStyle(OrisTheme.ink)
             }
-            .disabled(account.isWorking)
+            .buttonStyle(.plain)
+
+            Button(role: .destructive) { showDelete = true } label: {
+                Text("Delete my account")
+                    .modifier(FrostedCapsule(stroke: .red.opacity(0.35)))
+                    .foregroundStyle(.red)
+            }
+            .buttonStyle(.plain)
         }
+        .disabled(account.isWorking)
     }
 
-    private func capsule(_ title: String, color: Color, border: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.orisLabel(.subheadline, weight: .bold))
+    private struct FrostedCapsule: ViewModifier {
+        let stroke: Color
+
+        func body(content: Content) -> some View {
+            content
+                .font(.orisLabel(.subheadline, weight: .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .background(
                     Capsule()
-                        .fill(OrisTheme.tile)
-                        .overlay(Capsule().strokeBorder(border, lineWidth: 0.75))
+                        .fill(.white.opacity(0.11))
+                        .overlay(Capsule().strokeBorder(stroke, lineWidth: 0.75))
                 )
-                .foregroundStyle(color)
+                .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
     }
 
     /// Tracked uppercase label with a hairline beneath.
@@ -390,12 +403,7 @@ struct PlanStatusCard: View {
 
     private var refill: String {
         guard connected else { return "No signal needed" }
-        if usage.isPremium {
-            guard let date = usage.resetsAt else { return "Refills every month" }
-            return "Refills \(date.formatted(.dateTime.month(.abbreviated).day()))"
-        }
-        guard let date = usage.resetsAt, date > .now else { return "5 min every day" }
-        return "Refills at \(date.formatted(date: .omitted, time: .shortened))"
+        return usage.refillLine
     }
 
     var body: some View {

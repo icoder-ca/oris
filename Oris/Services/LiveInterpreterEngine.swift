@@ -38,7 +38,7 @@ final class LiveInterpreterEngine: InterpreterEngine {
         let onDeviceOnly = model == .device
         let engineName = model.isAvailable ? (model.serverName ?? "auto") : "auto"
         let tone = UserDefaults.standard.string(forKey: "oris.tone") ?? "Natural"
-        let wantsCloud = !onDeviceOnly && api.isConfigured && (usage.remainingSeconds > 0 || !usage.isLive)
+        let wantsCloud = !onDeviceOnly && api.isConfigured && !usage.isOut
         heard.speaker = .you
         let hints = Vocabulary.words
         let api = api, audio = audio, heard = heard
@@ -52,7 +52,6 @@ final class LiveInterpreterEngine: InterpreterEngine {
                     return
                 }
 
-                var limit: (code: String, resetsAt: Date?)?
                 var cloudProblem: String?
                 if wantsCloud {
                     do {
@@ -60,7 +59,10 @@ final class LiveInterpreterEngine: InterpreterEngine {
                         switch await CloudStream.run(socket: socket, pair: pair, mode: mode, tone: tone, engine: engineName, hints: hints, audio: audio, file: file, into: continuation) {
                         case .finished: return
                         case .unavailable(let why): cloudProblem = why
-                        case .limited(let code, let resetsAt): limit = (code, resetsAt)
+                        case .limited(let code, let resetsAt):
+                            // Out of minutes: the app shows the plans, and the mic stays down.
+                            continuation.yield(.notice(.limit(code: code, resetsAt: resetsAt)))
+                            return
                         }
                     } catch {
                         cloudProblem = error.localizedDescription
@@ -70,24 +72,17 @@ final class LiveInterpreterEngine: InterpreterEngine {
 
                 // Working out an unknown language needs the cloud.
                 if pair.target.isAuto {
-                    if let limit {
-                        continuation.yield(.notice(.limit(code: limit.code, resetsAt: limit.resetsAt)))
-                    } else {
-                        continuation.yield(.notice(.unsupported("Auto-detect needs Oris cloud. \(cloudProblem ?? "Choose their language to carry on with the iPhone’s own models.")")))
-                    }
+                    continuation.yield(.notice(.unsupported("Auto-detect needs Oris cloud. \(cloudProblem ?? "Choose their language to carry on with the iPhone’s own models.")")))
                     return
                 }
 
                 switch await OnDeviceStream.support(for: pair, mode: mode) {
                 case .ready:
-                    if limit != nil { continuation.yield(.notice(.usage(remaining: 0))) }
                     await OnDeviceStream.run(pair: pair, mode: mode, audio: audio, file: file, heard: heard, into: continuation)
                 case .needsDownload:
                     continuation.yield(.notice(.needsDownload))
                 case .unsupported:
-                    if let limit {
-                        continuation.yield(.notice(.limit(code: limit.code, resetsAt: limit.resetsAt)))
-                    } else if let cloudProblem {
+                    if let cloudProblem {
                         continuation.yield(.notice(.failed("\(cloudProblem) \(pair.source.name) and \(pair.target.name) need Oris cloud, so check your connection and try again.")))
                     } else {
                         continuation.yield(.notice(.unsupported("\(pair.source.name) and \(pair.target.name) aren’t available on this iPhone without Oris cloud.")))

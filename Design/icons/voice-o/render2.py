@@ -60,11 +60,12 @@ sheet.save(OUT+'options-red.png'); print('ok')
 import os, glob
 A='/Users/shah/Desktop/Oris/Oris/Resources/Oris.icon/Assets/'
 for f in glob.glob(A+'*'): os.remove(f)
+ZOOM=1.15  # artwork 15% larger than first drawn
 def layer(mask,fill,name):
     im=(fill if isinstance(fill,Image.Image) else Image.new('RGB',(N,N),fill)).convert('RGBA'); im.putalpha(mask)
-    im.resize((S,S),Image.LANCZOS).save(A+name)
-layer(bars,gr,'waveform.png'); layer(B,W,'brain-white.png'); layer(B,gr,'brain-red.png'); print('layers')
-layer(B,(22,20,26),'brain-ink.png'); print('ink')
+    c=N/ZOOM; o=(N-c)/2  # crop in, so the artwork grows without losing sharpness
+    im.resize((S,S),Image.LANCZOS,box=(o,o,o+c,o+c)).save(A+name)
+layer(bars,gr,'waveform.png'); layer(B,W,'brain-white.png'); print('layers')
 # pink brain: its own top-to-bottom gradient across the brain's height
 bx=B.getbbox(); hgt=bx[3]-bx[1]
 t=np.clip((np.arange(N)-bx[1])/hgt,0,1)

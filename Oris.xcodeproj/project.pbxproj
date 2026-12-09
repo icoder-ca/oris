@@ -27,6 +27,7 @@
 		5014BC6E20D8D0A13195C657 /* ConversationStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 826BE52691DCB1DF6EF66DB7 /* ConversationStage.swift */; };
 		51F045ACBAE99426E85A45B3 /* ModelEmblems.swift in Sources */ = {isa = PBXBuildFile; fileRef = 313ADA55921664582554A8E5 /* ModelEmblems.swift */; };
 		556103FB458FDFE0CB6188D5 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F35619026F80C1ED6440272C /* Models.swift */; };
+		556C5DFEAD1B9B49C199297F /* DeleteAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28632A9A2A8AE65AE05695B9 /* DeleteAccountView.swift */; };
 		59FC9E573EFDFD3E904AEA62 /* InterpreterEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88AAE2E4EC1E3EF2C6B93E20 /* InterpreterEngine.swift */; };
 		66FA79EEEB255BEA27936C69 /* OrisApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE448B7477BBFAF882ADBA75 /* OrisApp.swift */; };
 		6BEAE9B044FDAF5BC3D51DA5 /* OnDeviceStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944B3DCDC76FF753816D8CE4 /* OnDeviceStream.swift */; };
@@ -87,6 +88,7 @@
 		1479524FC6922B39BE3EB382 /* ProfileSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSheets.swift; sourceTree = "<group>"; };
 		1807BF86138046C0D6E5F1F3 /* Oris.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Oris.entitlements; sourceTree = "<group>"; };
 		2833D997FBA5B0932FD34B8C /* Oris.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Oris.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		28632A9A2A8AE65AE05695B9 /* DeleteAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeleteAccountView.swift; sourceTree = "<group>"; };
 		2ABB065731674CE6AA03D18E /* Phrasebook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phrasebook.swift; sourceTree = "<group>"; };
 		2AD1568D07F3C24DCCB478C0 /* Oris.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = Oris.icon; sourceTree = "<group>"; };
 		2B76A51CB57028FAC0B4D6B6 /* Oris.storekit */ = {isa = PBXFileReference; path = Oris.storekit; sourceTree = "<group>"; };
@@ -245,6 +247,7 @@
 		C0A034AA0ECCC9E4FB9ECD44 /* Profile */ = {
 			isa = PBXGroup;
 			children = (
+				28632A9A2A8AE65AE05695B9 /* DeleteAccountView.swift */,
 				1479524FC6922B39BE3EB382 /* ProfileSheets.swift */,
 				C7A40EA8664C4A5D5A3886D6 /* ProfileView.swift */,
 			);
@@ -425,6 +428,7 @@
 				4ECA39E4F3C9EE5AF64DA1D9 /* ClarifySheet.swift in Sources */,
 				73EAE34AC9275EFDD48C707B /* CloudStream.swift in Sources */,
 				5014BC6E20D8D0A13195C657 /* ConversationStage.swift in Sources */,
+				556C5DFEAD1B9B49C199297F /* DeleteAccountView.swift in Sources */,
 				F9A6BEEC274EEBEBC4DBA655 /* InterpretPrompts.swift in Sources */,
 				D959E7E4BAEFFF2F9A61A0A7 /* InterpretView.swift in Sources */,
 				3C84DD5CD232A43445E352F8 /* InterpretViewModel.swift in Sources */,

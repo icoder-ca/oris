@@ -26,15 +26,18 @@ def test_me_for_a_new_user(env):
         "user": {"id": user.user_id, "is_anonymous": True},
         "plan": {"id": "free", "product_id": None, "renews_at": None, "expires_at": None, "status": "none"},
         "usage": {
-            "remaining_seconds": 2100,
-            "allowance_seconds": 300,
+            "remaining_seconds": 1800,
+            "allowance_seconds": 1800,
             "period": "day",
             "resets_at": "2026-12-07T00:00:00Z",
-            "daily_remaining_seconds": 300,
+            "daily_remaining_seconds": 0,
             "welcome_remaining_seconds": 1800,
             "bonus_remaining_seconds": 0,
             "used_today_seconds": 0,
+            "phase": "welcome",
+            "limit_code": None,
         },
+        "needs_device_check": False,
         "referral": {"code": body["referral"]["code"], "claimed": 0, "bonus_seconds_each": 1800, "can_claim": True},
         "clarify_free_remaining": 3,  # v1.1
     }
@@ -59,15 +62,14 @@ def test_delete_me_removes_everything_but_the_anonymised_ledger(env):
     assert env.client.post("/v1/auth/refresh", json={"refresh_token": user.refresh_token}).status_code == 401
     # ledger: rows kept, user id nulled, install only as a hash
     assert [(r.user_id, r.install_hash, r.seconds) for r in env.store.ledger] == [
-        (None, hash_install(user.install_id), 300),
-        (None, hash_install(user.install_id), 150),
+        (None, hash_install(user.install_id), 450),
     ]
     assert user.install_id not in repr(env.store.ledger)
     # so the abuse limits survive: the same install starts with what was left
     again = sign_in(env.client, user.install_id)
     usage = env.client.get("/v1/me", headers=again.headers).json()["usage"]
     assert again.user_id != user.user_id
-    assert (usage["daily_remaining_seconds"], usage["welcome_remaining_seconds"]) == (0, 1650)
+    assert (usage["daily_remaining_seconds"], usage["welcome_remaining_seconds"]) == (0, 1350)
     assert usage["used_today_seconds"] == 450
     assert env.client.delete("/v1/me").status_code == 401
 

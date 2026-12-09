@@ -25,7 +25,7 @@ def test_claim_gives_both_people_the_bonus(env):
     body = resp.json()
     assert body["bonus_seconds"] == 1800
     assert body["usage"]["bonus_remaining_seconds"] == 1800
-    assert body["usage"]["remaining_seconds"] == 300 + 1800 + 1800
+    assert body["usage"]["remaining_seconds"] == 1800 + 1800
 
     assert me(env, referrer)["usage"]["bonus_remaining_seconds"] == 1800
     assert me(env, referrer)["referral"]["claimed"] == 1
@@ -78,8 +78,8 @@ def test_bonus_seconds_are_spent_last(env):
 
     referrer, friend = sign_in(env.client), sign_in(env.client)
     claim(env, friend, me(env, referrer)["referral"]["code"])
-    result = asyncio.run(env.store.debit(friend.user_id, "h", 2150, "s:0"))
-    assert result.by_bucket == {"daily": 300, "welcome": 1800, "bonus": 50}
+    result = asyncio.run(env.store.debit(friend.user_id, "h", 1850, "s:0"))
+    assert result.by_bucket == {"welcome": 1800, "bonus": 50}
     assert me(env, friend)["usage"]["bonus_remaining_seconds"] == 1750
 
 

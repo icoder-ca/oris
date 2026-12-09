@@ -19,12 +19,14 @@ app/
   refine.py        the refined pass: prompt and checks on the answer
   clarify.py       tap to clarify: prompt and checks on the answer
   auth.py          our tokens (HS256 access + rotating refresh), Sign in with Apple
+  apple_server.py  Apple's servers: DeviceCheck, and revoking a sign-in on deletion
   appstore.py      StoreKit 2 JWS verification, App Store Server Notifications V2
   store/           Store protocol, MemoryStore, SupabaseStore (Postgres via PostgREST RPC)
   engines/         InterpreterEngine protocol, MockEngine, SonioxEngine, QwenEngine, routing
   routers/         HTTP routes, one file per area
 migrations/001_init.sql   schema + SQL functions for Supabase
 migrations/002_v1_1.sql   v1.1: the free clarify allowance (run after 001)
+migrations/003_free_minutes.sql   30 minutes once then 5 a day, per person and per iPhone (run after 002)
 scripts/           dev.sh, test.sh, ws_smoke.py
 tests/             pytest suite (no network, no keys)
 ```
@@ -100,14 +102,15 @@ Anthropic API, and injected clocks instead of sleeping.
 
 ### SQL parity tests (optional, recommended before touching the SQL)
 
-`MemoryStore` is the reference implementation; `migrations/001_init.sql` and
-`002_v1_1.sql` mirror it function by function. With a local Postgres you can run the same
+`MemoryStore` is the reference implementation; `migrations/001_init.sql`,
+`002_v1_1.sql` and `003_free_minutes.sql` mirror it function by function. With a local Postgres you can run the same
 store tests against the real SQL, plus a randomized Memory-vs-SQL comparison:
 
 ```bash
 createdb oris_test
 psql -d oris_test -f migrations/001_init.sql
 psql -d oris_test -f migrations/002_v1_1.sql
+psql -d oris_test -f migrations/003_free_minutes.sql
 ORIS_TEST_PG_DSN=postgresql://localhost/oris_test scripts/test.sh tests/test_store_contract.py
 ORIS_PARITY_SEEDS=60 ORIS_TEST_PG_DSN=... scripts/test.sh tests/test_store_contract.py -k random
 ```
@@ -140,10 +143,12 @@ Blank values count as "not set".
 | `LLM_MODEL` | `claude-haiku-5-5` | Anthropic model id. |
 | `LLM_EFFORT` | `low` | `output_config.effort` sent with every call (`low`..`max`); blank sends none. Low keeps the refined pass inside its 4 s budget. |
 | `APPLE_BUNDLE_ID` | `com.xectalabs.oris` | Audience of Apple identity tokens; bundle id of StoreKit data; prefix of the product ids (`<bundle>.premium.annual|monthly|trip`). |
+| `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | | One .p8 key with DeviceCheck and Sign in with Apple enabled. All three or none. Without them DeviceCheck is off and only the Apple account and install id are checked. |
 | `APPSTORE_ENV` | `xcode` | `xcode` (local StoreKit testing, NO signature verification), `sandbox`, `production`. |
 | `APPSTORE_APPLE_ID` | | The app's numeric Apple ID (App Store Connect → App Information). Required for `production`. |
 | `APPSTORE_CERTS_DIR` | `certs` | Where the Apple root certificates are. |
 | `APPSTORE_ALLOW_SANDBOX` | `true` | In `production`, also accept sandbox-signed data (App Review and TestFlight buy in the sandbox). |
+| `REQUIRE_SIGN_IN` | `false` | If true, guests get no free seconds. `fly.toml` sets it. |
 | `WELCOME_SECONDS` | `1800` | Money rules, see PROTOCOL.md. |
 | `DAILY_SECONDS` | `300` | |
 | `PLAN_SECONDS` | `36000` | |
@@ -177,6 +182,9 @@ timeout) are in `app/config.py`.
    table `clarify_uses`, two functions, locked down the same way). On a
    project that already runs v1, running 002 is the whole database upgrade;
    without it `/v1/me` and `/v1/clarify` answer 503.
+   Then paste all of `migrations/003_free_minutes.sql` → Run. It can be run
+   twice, and the old server keeps working on it. Run it BEFORE deploying.
+   To block someone: `select oris_block_user('<user id>', 'reason');`
 3. Project Settings → API: copy the project URL and the service-role key into
    `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 
@@ -343,10 +351,10 @@ change the place named and its test.
 **Balance** (`app/metering.py`, mirrored in SQL)
 * `usage.allowance_seconds` is the current period's allowance (300 free,
   36000 monthly/annual, 10800 trip). `remaining_seconds` is what can be spent
-  now: daily + welcome + bonus when free, plan + bonus when paid. The daily
+  now: welcome (or daily, once it is gone) + bonus when free, plan + bonus when paid. The daily
   and welcome figures are still reported for paid users but are not spendable.
 * The billing month is anchored on the purchase instant of the current
-  transaction (Jan 31 → Feb 28 → Mar 31). Trip: 7 days from purchase.
+  transaction (Jan 31 → Feb 28 → Mar 31). Trip: the same, monthly.
 * Plan usage is counted per subscription (original transaction id), not per
   user, so "restore" on a second account moves the subscription without
   refilling it.
@@ -390,8 +398,8 @@ nothing to create (any new install id). Someone can script fake installs to
 farm bonus seconds for one code. The per-user and per-install rules do not
 stop that. Mitigations available today: `REFERRAL_REQUIRE_SIGNED_IN=true`
 (the app must then handle `sign_in_required`), and the per-IP rate limit.
-Consider App Attest / DeviceCheck on `/v1/auth/device` before promoting
-referrals.
+`fly.toml` turns both sign-in rules on, so a fake install earns nothing without
+its own Apple account.
 
 ## Speech engines
 

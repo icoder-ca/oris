@@ -96,10 +96,7 @@ private struct UsageStrip: View {
     /// When the minutes come back, and what you always have.
     private var detail: String {
         if usage.isPremium { return "Every accent, every language" }
-        if let date = usage.resetsAt, date > .now {
-            return "Refills at \(date.formatted(date: .omitted, time: .shortened)) · on-device interpreting included"
-        }
-        return "Refills daily · on-device interpreting included"
+        return usage.refillLine
     }
 
     var body: some View {
@@ -122,7 +119,7 @@ private struct UsageStrip: View {
                         .font(.oris(24, weight: .bold, relativeTo: .title2))
                         .monospacedDigit()
                         .contentTransition(.numericText())
-                    Text(usage.isPremium ? "minutes left this month" : "of 5 minutes left today")
+                    Text(usage.allowanceLine)
                         .font(.orisLabel(.subheadline, weight: .medium))
                         .foregroundStyle(.secondary)
                 }

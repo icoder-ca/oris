@@ -132,6 +132,11 @@ final class InterpretViewModel {
 
     func start() {
         guard !isListening else { return }
+        // Out of minutes: the plans, every time, unless they chose to run on the iPhone.
+        if usage.isOut, OrisModel.current != .device {
+            prompt = .limit(code: usage.limitCode ?? (usage.isPremium ? "plan_limit" : "daily_limit"), resetsAt: usage.resetsAt)
+            return
+        }
         withAnimation(.spring(duration: 0.5, bounce: 0.3)) {
             phase = .listening
         }
@@ -333,7 +338,7 @@ final class InterpretViewModel {
             usage.setRemaining(remaining)
             withAnimation(.smooth) { lowBalance = remaining }
         case .limit(let code, let resetsAt):
-            usage.setRemaining(0)
+            usage.runOut(code: code, resetsAt: resetsAt)
             pendingLimit = .limit(code: code, resetsAt: resetsAt)
         case .micDenied:
             prompt = .micDenied

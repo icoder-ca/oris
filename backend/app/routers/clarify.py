@@ -76,6 +76,8 @@ async def post_clarify(
 
     user_id, install_hash = principal.user.id, principal.install_hash
     balance = await ctx.store.get_balance(user_id, install_hash)
+    if ctx.settings.require_sign_in and principal.user.is_anonymous and not balance.paid:
+        raise errors.forbidden("Sign in to use Oris.", "sign_in_required")
     if balance.paid:
         limiter = ctx.limiters.get("clarify")
         if limiter is not None and not limiter.allow(user_id):

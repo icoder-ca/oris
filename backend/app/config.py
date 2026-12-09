@@ -71,6 +71,13 @@ class Settings(BaseSettings):
     # App Review and TestFlight buy in the sandbox against the production
     # server, so production also accepts sandbox-signed data unless disabled.
     appstore_allow_sandbox: bool = True
+    # One key from the Apple developer portal with DeviceCheck and Sign in with
+    # Apple enabled. DeviceCheck is what makes the one-time minutes one per
+    # physical device (see app/apple_server.py); Sign in with Apple lets a
+    # deleted account also be revoked at Apple. Off until all three are set.
+    apple_team_id: str = ""
+    apple_key_id: str = ""
+    apple_private_key: str = ""  # the .p8 contents; "\\n" for newlines is fine
 
     # ---- money rules (seconds)
     welcome_seconds: int = 1800
@@ -80,6 +87,8 @@ class Settings(BaseSettings):
     referral_bonus_seconds: int = 1800
     referral_window_days: int = 14
     referral_require_signed_in: bool = False
+    # Guests (POST /v1/auth/device) get no free minutes. On in production.
+    require_sign_in: bool = False
 
     # ---- live interpreting
     grace_seconds: int = 20
@@ -144,6 +153,9 @@ class Settings(BaseSettings):
             )
         if self.llm == "anthropic" and not self.anthropic_api_key:
             out.append("LLM=anthropic needs ANTHROPIC_API_KEY")
+        apple_key = (self.apple_team_id, self.apple_key_id, self.apple_private_key)
+        if any(apple_key) and not all(apple_key):
+            out.append("APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY go together")
         if self.appstore_env == "production" and self.appstore_apple_id is None:
             out.append("APPSTORE_ENV=production needs APPSTORE_APPLE_ID")
         if self.auth_secret and len(self.auth_secret) < MIN_AUTH_SECRET_LENGTH:

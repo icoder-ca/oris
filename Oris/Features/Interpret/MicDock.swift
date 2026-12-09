@@ -109,7 +109,7 @@ struct MicDock: View {
 
     private var badge: String? {
         if model.isDemo { return "DEMO" }
-        if let seconds = model.lowBalance { return seconds >= 60 ? "1 MIN LEFT" : "\(seconds)S LEFT" }
+        if model.lowBalance != nil { let seconds = model.usage.remainingSeconds; return seconds >= 60 ? "1 MIN LEFT" : "\(seconds)S LEFT" }
         return model.engineKind == .onDevice ? "ON DEVICE" : nil
     }
 

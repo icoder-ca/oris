@@ -39,6 +39,12 @@ def hash_install(install_id: str) -> str:
     return hashlib.sha256(("oris:install:" + install_id.strip().lower()).encode()).hexdigest()
 
 
+def hash_subject(apple_sub: str) -> str:
+    """The Apple account, as the abuse limits remember it after the account is
+    deleted. Same value as oris_subject_hash() in the SQL."""
+    return hashlib.sha256(("oris:subject:" + apple_sub).encode()).hexdigest()
+
+
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 

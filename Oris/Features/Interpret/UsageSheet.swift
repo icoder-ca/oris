@@ -18,16 +18,13 @@ struct UsageSheet: View {
 
     /// What comes next: the daily refill for free, the renewal for Premium.
     private var refill: String {
-        if model.usage.isPremium {
-            guard let date = model.usage.resetsAt else { return "of this period’s hours" }
-            return "refills \(date.formatted(.dateTime.month(.abbreviated).day()))"
-        }
-        guard let date = model.usage.resetsAt, date > .now else { return "5 minutes, every day" }
-        return "back to 20 at \(date.formatted(date: .omitted, time: .shortened))"
+        model.usage.refillLine
     }
 
-    private var freeConversations: Int {
-        max(1, model.usage.standardMinutesLeft / Self.conversationMinutes)
+    private var isWelcome: Bool { !model.usage.isPremium && model.usage.isWelcome }
+    private var freeConversations: Int { isWelcome ? UsageMeter.welcomeMinutes / Self.conversationMinutes : 1 }
+    private var freeNote: String {
+        isWelcome ? "\(freeConversations) conversations, once" : "Half a conversation, every day"
     }
     private var premiumConversations: Int { Self.premiumMinutes / Self.conversationMinutes }
 
@@ -94,7 +91,7 @@ struct UsageSheet: View {
                 .tracking(1.6)
                 .foregroundStyle(.secondary)
 
-            ledgerRow(title: "Free", note: "\(freeConversations) conversations, once", count: freeConversations, strong: false)
+            ledgerRow(title: "Free", note: freeNote, count: freeConversations, strong: false)
             ledgerRow(title: "Premium", note: "\(premiumConversations) conversations, every month", count: premiumConversations, strong: true)
 
             Text("Counting a ten-minute conversation, like ordering a meal or asking for directions.")
@@ -125,7 +122,7 @@ struct UsageSheet: View {
 
     private var promises: some View {
         VStack(alignment: .leading, spacing: 9) {
-            promise("Ten hours, refilled on the first of every month")
+            promise("Ten hours, refilled every billing month")
             promise("Every accent, both speakers told apart for you")
             promise("Cancel anytime. Your saved sessions stay")
         }

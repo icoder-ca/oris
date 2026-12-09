@@ -8,12 +8,13 @@ from typing import Any, Callable, Optional
 from fastapi import Depends, Request
 
 from . import errors
+from .apple_server import AppleServer
 from .appstore import AppStoreVerifier
 from .auth import AuthError, IdentityProvider, TokenService
 from .config import Settings
 from .engines import EngineRegistry
 from .llm import LLM
-from .metering import Balance, Entitlement, entitlement_status, pick_display_entitlement
+from .metering import Balance, Entitlement, entitlement_status, limit_code, pick_display_entitlement
 from .models import User, iso
 from .ratelimit import RateLimiter
 from .relay import Relay
@@ -30,6 +31,7 @@ class AppContext:
     engines: EngineRegistry
     relay: Relay
     limiters: dict[str, RateLimiter] = field(default_factory=dict)
+    apple_server: Optional[AppleServer] = None  # None until the Apple key is configured
     llm: Optional[LLM] = None  # None when LLM=none: refine and clarify are off
 
 
@@ -92,6 +94,11 @@ def usage_view(balance: Balance) -> dict[str, Any]:
         "welcome_remaining_seconds": balance.welcome_remaining,
         "bonus_remaining_seconds": balance.bonus_remaining,
         "used_today_seconds": balance.used_today,
+        # welcome = still on the one-time minutes; daily = on (or waiting for)
+        # the daily ones, which start at resets_at when the welcome ended today
+        "phase": balance.phase,
+        # why there is nothing left: welcome_used | daily_limit | plan_limit
+        "limit_code": limit_code(balance) if balance.remaining <= 0 else None,
     }
 
 

@@ -143,8 +143,8 @@ def test_a_final_turn_is_sent_again_refined_with_the_same_id(make_app):
     assert second["context"] == [{"speaker": "you", "source": "Thank you very much", "translation": "Muchas gracias"}]
 
     # never billed: exactly the audio seconds, nothing else in the ledger
-    assert messages[-1] == {"type": "ended", "seconds": 4, "remaining_seconds": 2096}
-    assert [(r.bucket, r.seconds, r.reason) for r in env.store.ledger] == [("daily", 4, "interpret")]
+    assert messages[-1] == {"type": "ended", "seconds": 4, "remaining_seconds": 1796}
+    assert [(r.bucket, r.seconds, r.reason) for r in env.store.ledger] == [("welcome", 4, "interpret")]
 
 
 def test_refine_is_for_paid_plans_and_free_users_with_welcome_seconds_only(make_app, clock):
@@ -249,7 +249,7 @@ def test_at_stream_end_a_slow_answer_is_cancelled_after_the_flush_window(make_ap
         took = time.monotonic() - started
     assert code == 1000 and took < 2.0  # bounded: not the model's 30 s, not the 4 s budget
     assert len(llm.calls) == 1 and not any(is_refined(m) for m in rest)
-    assert rest[-1] == {"type": "ended", "seconds": 1, "remaining_seconds": 2099}
+    assert rest[-1] == {"type": "ended", "seconds": 1, "remaining_seconds": 1799}
 
 
 def test_a_client_that_vanishes_cancels_the_model_call_and_is_still_billed(make_app):
@@ -267,7 +267,7 @@ def test_a_client_that_vanishes_cancels_the_model_call_and_is_still_billed(make_
     deadline = time.monotonic() + 5
     while not env.store.ledger and time.monotonic() < deadline:
         time.sleep(0.01)
-    assert [(r.bucket, r.seconds) for r in env.store.ledger] == [("daily", 2)]
+    assert [(r.bucket, r.seconds) for r in env.store.ledger] == [("welcome", 2)]
 
 
 

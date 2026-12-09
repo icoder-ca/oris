@@ -67,6 +67,33 @@ class Store(Protocol):
     async def delete_user(self, user_id: str) -> None:
         """Delete user, sessions, tokens, feedback. Ledger rows stay, user id nulled."""
 
+    async def add_deletion_reason(
+        self, reason: Optional[str], comment: Optional[str], plan: str, account_age_days: int
+    ) -> None:
+        """Why someone left. Deliberately not tied to the (now deleted) person."""
+
+    async def save_apple_token(self, user_id: str, refresh_token: str) -> None:
+        """Apple's refresh token, kept only so that deletion can revoke it."""
+
+    async def apple_token(self, user_id: str) -> Optional[str]: ...
+
+    # ---- free-minute access: install states granted | spent | unverified | blocked
+    async def install_access(self, install_hash: str) -> Optional[str]:
+        """None when this install was never checked."""
+
+    async def set_install_access(
+        self, install_hash: str, state: str, subject_hash: Optional[str]
+    ) -> None:
+        """Record a device check. Never overwrites `blocked`."""
+
+    async def subject_had_trial(self, subject_hash: str) -> bool:
+        """Has this Apple account been granted the welcome minutes on any install?"""
+
+    async def block_user(self, user_id: str, reason: str) -> int:
+        """Cut a person off free minutes for good: their Apple account and every
+        install they used. Returns how many keys were blocked. Survives deleting
+        the account and signing up again. Paid time is not affected."""
+
     # ---- refresh tokens (hashed)
     async def insert_refresh_token(
         self, *, token_hash: str, user_id: str, install_hash: str, family_id: str, expires_at: datetime

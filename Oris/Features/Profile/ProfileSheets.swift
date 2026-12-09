@@ -33,7 +33,7 @@ private struct SheetFrame<Content: View>: View {
     }
 }
 
-private struct InkButton: View {
+struct InkButton: View {
     let title: String
     var busy = false
     var action: () -> Void
@@ -57,7 +57,7 @@ private struct InkButton: View {
     }
 }
 
-private struct FieldStyle: ViewModifier {
+struct FieldStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .font(.orisLabel(.body, weight: .regular))

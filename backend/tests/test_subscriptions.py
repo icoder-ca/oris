@@ -168,10 +168,12 @@ def test_verify_grants_the_plan_allowance(env, sk):
             "allowance_seconds": 36000,
             "period": "month",
             "resets_at": "2027-01-06T12:00:00Z",
-            "daily_remaining_seconds": 300,
+            "daily_remaining_seconds": 0,
             "welcome_remaining_seconds": 1800,
             "bonus_remaining_seconds": 0,
             "used_today_seconds": 0,
+            "phase": "plan",
+            "limit_code": None,
         },
     }
     assert me(env, user)["plan"]["id"] == "monthly"
@@ -193,11 +195,11 @@ def test_duplicate_verify_is_idempotent(env, sk):
 
 @pytest.mark.parametrize("product, plan, period, allowance", [
     (ANNUAL, "annual", "month", 36000),
-    (TRIP, "trip", "week", 10800),
+    (TRIP, "trip", "month", 10800),
 ])
 def test_products_map_to_plans(env, sk, product, plan, period, allowance):
     user = sign_in(env.client)
-    days = 365 if plan == "annual" else 7
+    days = 365 if plan == "annual" else 31
     body = verify(env, user, sk.transaction(product=product, days=days)).json()
     assert (body["plan"]["id"], body["usage"]["period"], body["usage"]["allowance_seconds"]) == (plan, period, allowance)
     assert body["usage"]["remaining_seconds"] == allowance
@@ -259,7 +261,7 @@ def test_plan_expires_on_its_own_without_any_notification(env, sk, clock):
     body = me(env, user)
     assert body["plan"] == {"id": "free", "product_id": MONTHLY, "renews_at": None,
                             "expires_at": "2027-01-05T12:00:00Z", "status": "expired"}
-    assert (body["usage"]["period"], body["usage"]["remaining_seconds"]) == ("day", 2100)
+    assert (body["usage"]["period"], body["usage"]["remaining_seconds"]) == ("day", 1800)
 
 
 # ------------------------------------------------------------- notifications
@@ -275,7 +277,7 @@ def test_expiry_notification_removes_the_plan(env, sk, clock):
     assert resp.status_code == 200 and resp.json() == {"ok": True}
     plan = me(env, user)["plan"]
     assert (plan["id"], plan["status"], plan["renews_at"]) == ("free", "expired", None)
-    assert me(env, user)["usage"]["remaining_seconds"] == 2100
+    assert me(env, user)["usage"]["remaining_seconds"] == 1800
 
 
 def test_refund_notification_revokes_and_duplicate_notification_is_ignored(env, sk, clock):
@@ -484,7 +486,7 @@ def test_update_from_transaction():
     assert update.app_account_token == "6f9619ff-8b86-d011-b42d-00c04fc964ff"
     assert update_from_transaction(info(app_account_token="not-a-uuid"), PLANS).app_account_token is None
     trip = update_from_transaction(info(product_id=TRIP, expires_date=None), PLANS)
-    assert trip.expires_at == T0 + timedelta(days=7)  # a pass without an expiry lasts its 7 days
+    assert trip.expires_at == T0 + timedelta(days=31)  # a pass without an expiry lasts its month
     with pytest.raises(AppStoreError):
         update_from_transaction(info(product_id="other"), PLANS)
 

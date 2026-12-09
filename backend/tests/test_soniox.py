@@ -358,7 +358,7 @@ def test_relay_with_the_soniox_engine_end_to_end(make_app):
             ("you", "en", "es", "Hello there", "Hola ahí"),
             ("them", "es", "en", "¿Qué tal?", "How are you?"),
         ]
-        assert rest[-1] == {"type": "ended", "seconds": 0, "remaining_seconds": 2100}
+        assert rest[-1] == {"type": "ended", "seconds": 0, "remaining_seconds": 1800}
         assert server.config["client_reference_id"] == ready["stream_id"]
         assert server.config["context"]["general"][2]["value"] == "casual, friendly, informal register"
         assert server.audio_bytes == len(CONVERSATION) * FRAME and server.ended_by_client
@@ -375,4 +375,4 @@ def test_relay_reports_a_vendor_failure_as_engine_unavailable(make_app):
             messages, code = drain(ws)
         assert code == 4500
         assert [(m["type"], m.get("code")) for m in messages] == [("error", "engine_unavailable"), ("ended", None)]
-        assert messages[-1] == {"type": "ended", "seconds": 0, "remaining_seconds": 2100}
+        assert messages[-1] == {"type": "ended", "seconds": 0, "remaining_seconds": 1800}

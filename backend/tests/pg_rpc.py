@@ -13,6 +13,10 @@ from app.store.base import StoreError
 
 JSON_PARAMS = frozenset({"p_tx", "p_notification", "p_session", "p_context"})
 TABLES = (
+    "apple_tokens",
+    "deletion_reasons",
+    "blocked_subjects",
+    "install_access",
     "clarify_uses",
     "feedback",
     "referral_claims",

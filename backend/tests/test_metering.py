@@ -55,24 +55,59 @@ def balance(rows=(), ents=(), now=T0, user=USER, install=INSTALL):
 # ------------------------------------------------------------------ free plan
 
 
-def test_fresh_free_user_has_daily_plus_welcome():
+def test_a_new_account_has_the_welcome_minutes_and_no_daily_ones_yet():
     b = balance()
-    assert (b.plan, b.period, b.allowance_seconds) == ("free", "day", 300)
-    assert (b.daily_remaining, b.welcome_remaining, b.bonus_remaining) == (300, 1800, 0)
-    assert b.remaining == 2100
-    assert b.resets_at == dt(2026, 12, 7)
+    assert (b.plan, b.period, b.phase, b.allowance_seconds) == ("free", "day", "welcome", 1800)
+    assert (b.daily_remaining, b.welcome_remaining, b.bonus_remaining) == (0, 1800, 0)
+    assert b.remaining == 1800
 
 
-def test_free_spend_order_is_daily_then_welcome_then_bonus():
+def test_the_day_the_welcome_runs_out_ends_at_the_paywall():
+    rows = [debit("welcome", 1800, T0)]
+    spent = balance(rows=rows)
+    assert (spent.remaining, spent.phase, spent.allowance_seconds) == (0, "daily", 300)
+    assert limit_code(spent) == "welcome_used" and spent.resets_at == dt(2026, 12, 7)
+    # from the next day on: five minutes, then the paywall, every day
+    tomorrow = balance(rows=rows, now=dt(2026, 12, 7))
+    assert (tomorrow.remaining, tomorrow.daily_remaining) == (300, 300)
+    rows.append(debit("daily", 300, dt(2026, 12, 7, 9)))
+    over = balance(rows=rows, now=dt(2026, 12, 7, 10))
+    assert over.remaining == 0 and limit_code(over) == "daily_limit"
+    assert balance(rows=rows, now=dt(2026, 12, 8)).remaining == 300
+
+
+def test_daily_seconds_do_not_pile_up_behind_an_unfinished_welcome():
+    rows = [debit("welcome", 1799, T0)]
+    b = balance(rows=rows, now=T0 + timedelta(days=40))
+    assert (b.remaining, b.daily_remaining, b.phase) == (1, 0, "welcome")
+
+
+def test_free_spend_order_is_welcome_then_bonus_then_daily_then_bonus():
     b = balance(rows=[grant(500, T0)])
-    assert plan_debit(b, 100) == [("daily", 100)]
-    assert plan_debit(b, 300) == [("daily", 300)]
-    assert plan_debit(b, 301) == [("daily", 300), ("welcome", 1)]
-    assert plan_debit(b, 2100) == [("daily", 300), ("welcome", 1800)]
-    assert plan_debit(b, 2101) == [("daily", 300), ("welcome", 1800), ("bonus", 1)]
-    # never more than is there
-    assert plan_debit(b, 99999) == [("daily", 300), ("welcome", 1800), ("bonus", 500)]
+    assert plan_debit(b, 100) == [("welcome", 100)]
+    assert plan_debit(b, 1801) == [("welcome", 1800), ("bonus", 1)]
+    assert plan_debit(b, 99999) == [("welcome", 1800), ("bonus", 500)]  # never more than is there
     assert plan_debit(b, 0) == []
+    later = balance(rows=[grant(500, T0), debit("welcome", 1800, T0)], now=T0 + timedelta(days=1))
+    assert plan_debit(later, 301) == [("daily", 300), ("bonus", 1)]
+
+
+def test_the_apple_account_counts_even_with_no_user_and_no_install_in_common():
+    gone = LedgerRow("debit", "welcome", 1800, T0, None, "old-phone", subject_hash="sub")
+    fresh = compute_balance(LIMITS, [], [gone], USER, INSTALL, T0 + timedelta(days=1), subject_hash="sub")
+    assert (fresh.welcome_remaining, fresh.remaining) == (0, 300)
+    assert compute_balance(LIMITS, [], [gone], USER, INSTALL, T0, subject_hash="else").remaining == 1800
+
+
+def test_access_limits_free_seconds_only():
+    def with_access(access, **kw):
+        return compute_balance(LIMITS, kw.get("ents", []), [grant(60, T0)], USER, INSTALL, T0, access=access)
+
+    assert with_access("ok").remaining == 1860
+    assert with_access("no_trial").remaining == 360  # five minutes a day, straight away
+    assert with_access("blocked").remaining == 0
+    paid = with_access("blocked", ents=[sub("monthly", T0, T0 + timedelta(days=30))])
+    assert paid.remaining == 36000
 
 
 def test_bonus_is_spent_last_and_never_expires():
@@ -85,25 +120,25 @@ def test_bonus_is_spent_last_and_never_expires():
     assert balance(rows=rows).bonus_remaining == 1750
 
 
+WELCOME_GONE = debit("welcome", 1800, datetime(2026, 11, 1, tzinfo=UTC))
+
+
 def test_daily_resets_at_midnight_utc_and_welcome_never_does():
-    rows = [
-        debit("daily", 300, dt(2026, 12, 6, 23, 59, 59)),
-        debit("welcome", 700, dt(2026, 12, 6, 23, 59, 59)),
-    ]
+    rows = [WELCOME_GONE, debit("daily", 300, dt(2026, 12, 6, 23, 59, 59))]
     before = balance(rows=rows, now=dt(2026, 12, 6, 23, 59, 59))
-    assert (before.daily_remaining, before.welcome_remaining) == (0, 1100)
+    assert (before.daily_remaining, before.welcome_remaining) == (0, 0)
     assert before.resets_at == dt(2026, 12, 7)
     after = balance(rows=rows, now=dt(2026, 12, 7, 0, 0, 0))
-    assert (after.daily_remaining, after.welcome_remaining) == (300, 1100)
+    assert (after.daily_remaining, after.welcome_remaining) == (300, 0)
     assert after.resets_at == dt(2026, 12, 8)
     assert after.used_today == 0
 
 
 def test_a_debit_exactly_at_midnight_belongs_to_the_new_day():
-    last_instant = [debit("daily", 40, dt(2026, 12, 6, 23, 59, 59, 999000))]
+    last_instant = [WELCOME_GONE, debit("daily", 40, dt(2026, 12, 6, 23, 59, 59, 999000))]
     assert balance(rows=last_instant, now=dt(2026, 12, 6, 23, 59, 59, 999500)).daily_remaining == 260
     assert balance(rows=last_instant, now=dt(2026, 12, 7, 0, 0, 0)).daily_remaining == 300
-    first_instant = [debit("daily", 40, dt(2026, 12, 7, 0, 0, 0))]
+    first_instant = [WELCOME_GONE, debit("daily", 40, dt(2026, 12, 7, 0, 0, 0))]
     assert balance(rows=first_instant, now=dt(2026, 12, 7, 0, 0, 0)).daily_remaining == 260
     assert balance(rows=first_instant, now=dt(2026, 12, 7, 23, 59, 59)).daily_remaining == 260
     assert balance(rows=first_instant, now=dt(2026, 12, 8, 0, 0, 0)).daily_remaining == 300
@@ -119,21 +154,21 @@ def test_day_boundary_ignores_the_callers_timezone():
 
 def test_per_install_and_per_user_the_larger_used_figure_wins():
     rows = [
-        debit("daily", 200, T0, user=USER, install=INSTALL),
         debit("welcome", 1000, T0, user=USER, install=INSTALL),
     ]
     # a brand-new user on the SAME install (signed out / reinstalled): no refill
     fresh_user = balance(rows=rows, user=OTHER, install=INSTALL)
-    assert (fresh_user.daily_remaining, fresh_user.welcome_remaining) == (100, 800)
+    assert fresh_user.welcome_remaining == 800
     # the same user on ANOTHER install: no refill either
     new_device = balance(rows=rows, user=USER, install=INSTALL2)
-    assert (new_device.daily_remaining, new_device.welcome_remaining) == (100, 800)
+    assert new_device.welcome_remaining == 800
     # somebody unrelated is untouched
-    assert balance(rows=rows, user=OTHER, install=INSTALL2).remaining == 2100
+    assert balance(rows=rows, user=OTHER, install=INSTALL2).remaining == 1800
 
 
 def test_max_rule_takes_the_larger_side_not_the_sum():
     rows = [
+        WELCOME_GONE,
         debit("daily", 120, T0, user=USER, install=INSTALL2),  # me, elsewhere
         debit("daily", 50, T0, user=OTHER, install=INSTALL),  # someone else, here
         debit("daily", 30, T0, user=USER, install=INSTALL),  # me, here
@@ -149,11 +184,10 @@ def test_anonymised_rows_still_count_for_the_install():
 
 
 def test_limit_code():
-    b = balance()
-    assert limit_code(b) == "daily_limit"
-    assert limit_code(b, welcome_spent_this_stream=5) == "welcome_used"
+    assert limit_code(balance()) == "daily_limit"
+    assert limit_code(balance(rows=[debit("welcome", 1800, T0)])) == "welcome_used"
     paid = balance(ents=[sub("monthly", T0, T0 + timedelta(days=30))])
-    assert limit_code(paid, welcome_spent_this_stream=5) == "plan_limit"
+    assert limit_code(paid) == "plan_limit"
 
 
 # ------------------------------------------------------------------ paid plans
@@ -179,16 +213,16 @@ def test_add_months_clamps_to_the_end_of_the_month():
 
 def test_monthly_period_is_anchored_on_the_purchase_instant():
     anchor = dt(2027, 1, 31, 10, 30)
-    assert plan_period("monthly", anchor, dt(2027, 1, 31, 10, 30)) == (anchor, dt(2027, 2, 28, 10, 30))
-    assert plan_period("monthly", anchor, dt(2027, 2, 28, 10, 29, 59)) == (anchor, dt(2027, 2, 28, 10, 30))
+    assert plan_period(anchor, dt(2027, 1, 31, 10, 30)) == (anchor, dt(2027, 2, 28, 10, 30))
+    assert plan_period(anchor, dt(2027, 2, 28, 10, 29, 59)) == (anchor, dt(2027, 2, 28, 10, 30))
     # computed from the anchor, not from the clamped February date
-    assert plan_period("monthly", anchor, dt(2027, 2, 28, 10, 30)) == (
+    assert plan_period(anchor, dt(2027, 2, 28, 10, 30)) == (
         dt(2027, 2, 28, 10, 30),
         dt(2027, 3, 31, 10, 30),
     )
-    assert plan_period("monthly", anchor, dt(2027, 4, 1)) == (dt(2027, 3, 31, 10, 30), dt(2027, 4, 30, 10, 30))
+    assert plan_period(anchor, dt(2027, 4, 1)) == (dt(2027, 3, 31, 10, 30), dt(2027, 4, 30, 10, 30))
     # clock skew: before the anchor still lands in the first period
-    assert plan_period("monthly", anchor, anchor - timedelta(minutes=5))[0] == anchor
+    assert plan_period(anchor, anchor - timedelta(minutes=5))[0] == anchor
 
 
 def test_annual_plan_refills_every_billing_month():
@@ -206,17 +240,16 @@ def test_annual_plan_refills_every_billing_month():
     assert (refilled.period_start, refilled.resets_at) == (dt(2026, 12, 15, 9), dt(2027, 1, 15, 9))
 
 
-def test_trip_is_one_week_from_purchase():
+def test_trip_is_three_hours_per_billing_month():
     purchase = dt(2026, 12, 1, 18)
-    ent = sub("trip", purchase, purchase + timedelta(days=7))
+    ent = sub("trip", purchase, dt(2027, 1, 1, 18))
     rows = [debit("plan", 800, purchase + timedelta(days=2), ent="otid-1")]
-    b = balance(rows=rows, ents=[ent], now=purchase + timedelta(days=6, hours=23))
-    assert (b.plan, b.period, b.allowance_seconds, b.plan_remaining) == ("trip", "week", 10800, 10000)
-    assert (b.period_start, b.resets_at) == (purchase, purchase + timedelta(days=7))
+    b = balance(rows=rows, ents=[ent], now=purchase + timedelta(days=20))
+    assert (b.plan, b.period, b.allowance_seconds, b.plan_remaining) == ("trip", "month", 10800, 10000)
+    assert (b.period_start, b.resets_at) == (purchase, dt(2027, 1, 1, 18))
     # the pass is over: back to the free rules, plan seconds do not carry
-    after = balance(rows=rows, ents=[ent], now=purchase + timedelta(days=7))
-    assert (after.plan, after.plan_remaining, after.remaining) == ("free", 0, 2100)
-    assert plan_period("trip", purchase, purchase + timedelta(days=8))[0] == purchase + timedelta(days=7)
+    after = balance(rows=rows, ents=[ent], now=dt(2027, 1, 1, 18))
+    assert (after.plan, after.plan_remaining, after.remaining) == ("free", 0, 1800)
 
 
 def test_plan_usage_follows_the_entitlement_not_the_user():
@@ -268,19 +301,18 @@ def new_store(clock=None, **limits):
 def test_store_debit_splits_across_buckets_in_order():
     store, clock, user = new_store()
     run(store.grant_bonus(user.id, 60, "pack:1", "pack"))
-    result = run(store.debit(user.id, "install-1", 2130, "s1:0"))
-    assert result.debited == 2130
-    assert result.by_bucket == {"daily": 300, "welcome": 1800, "bonus": 30}
+    result = run(store.debit(user.id, "install-1", 1830, "s1:0"))
+    assert result.debited == 1830
+    assert result.by_bucket == {"welcome": 1800, "bonus": 30}
     assert result.balance.remaining == 30
     assert [(r.bucket, r.seconds) for r in store.ledger if r.kind == "debit"] == [
-        ("daily", 300),
         ("welcome", 1800),
         ("bonus", 30),
     ]
 
 
 def test_store_debit_never_takes_more_than_the_balance():
-    store, clock, user = new_store(daily_seconds=20, welcome_seconds=5)
+    store, clock, user = new_store(daily_seconds=25, welcome_seconds=0)
     result = run(store.debit(user.id, "install-1", 100, "s1:0"))
     assert (result.debited, result.balance.remaining) == (25, 0)
     # an empty balance still spends the key, with a 0-second row
@@ -294,8 +326,8 @@ def test_store_debit_is_idempotent_per_key():
     first = run(store.debit(user.id, "install-1", 310, "s1:0"))
     again = run(store.debit(user.id, "install-1", 310, "s1:0"))
     assert (first.debited, first.replayed) == (310, False)
-    assert (again.debited, again.replayed, again.by_bucket) == (310, True, {"daily": 300, "welcome": 10})
-    assert again.balance.remaining == first.balance.remaining == 1790
+    assert (again.debited, again.replayed, again.by_bucket) == (310, True, {"welcome": 310})
+    assert again.balance.remaining == first.balance.remaining == 1490
     assert sum(r.seconds for r in store.ledger) == 310
     # a retry never charges, even with a different amount or after a grant
     run(store.grant_bonus(user.id, 500, "pack:1", "pack"))
@@ -329,13 +361,13 @@ def test_store_daily_rollover_mid_usage():
 
 def test_store_signing_out_or_reinstalling_never_refills():
     store, clock, user = new_store()
-    run(store.debit(user.id, "install-1", 1000, "s1:0"))  # 300 daily + 700 welcome
+    run(store.debit(user.id, "install-1", 1000, "s1:0"))
     # account deleted, then the same install signs in again as a new anonymous user
     run(store.delete_user(user.id))
     again = run(store.device_sign_in("install-1", "ios", "1.0"))
     assert again.id != user.id
     b = run(store.get_balance(again.id, "install-1"))
-    assert (b.daily_remaining, b.welcome_remaining) == (0, 1100)
+    assert (b.daily_remaining, b.welcome_remaining) == (0, 800)
     assert all(r.user_id is None and r.install_hash == "install-1" for r in store.ledger)
 
 

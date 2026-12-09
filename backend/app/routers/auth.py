@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .. import errors
 from ..auth import AuthError, AuthUnavailable, TokenPair
 from ..deps import AppContext, Principal, current_principal, get_ctx, rate_limit
-from ..models import User, hash_install
+from ..models import User, hash_install, hash_subject
 
 log = logging.getLogger("oris.auth")
 router = APIRouter(prefix="/v1/auth", dependencies=[Depends(rate_limit("auth"))])
@@ -31,6 +31,9 @@ class AppleBody(_Body):
     nonce: str = Field(min_length=1, max_length=256)
     install_id: uuid.UUID
     name: Optional[str] = Field(default=None, max_length=200)
+    # DeviceCheck token (base64) and Apple's one-time authorization code
+    device_token: Optional[str] = Field(default=None, max_length=16384)
+    authorization_code: Optional[str] = Field(default=None, max_length=2048)
 
 
 class RefreshBody(_Body):
@@ -67,6 +70,14 @@ async def apple(body: AppleBody, ctx: AppContext = Depends(get_ctx)) -> dict:
     user = await ctx.store.apple_sign_in(
         install_hash, identity.subject, identity.email, body.name or None
     )
+    if ctx.apple_server is not None:
+        await ctx.apple_server.settle_install(
+            ctx.store, install_hash, hash_subject(identity.subject), body.device_token
+        )
+        if body.authorization_code:
+            apple_refresh = await ctx.apple_server.exchange_code(body.authorization_code)
+            if apple_refresh:
+                await ctx.store.save_apple_token(user.id, apple_refresh)
     return _session(await ctx.tokens.issue_pair(user, install_hash), user)
 
 

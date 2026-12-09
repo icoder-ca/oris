@@ -13,15 +13,26 @@ Every authenticated call sends `Authorization: Bearer <access_token>`.
 
 | Plan | Allowance | Period |
 |---|---|---|
-| free | 1800 s welcome, once per install and per user | never resets |
-| free | 300 s daily | resets 00:00 UTC |
+| free | 1800 s welcome, once per person and per iPhone | never resets |
+| free | 300 s daily, from the first 00:00 UTC after the welcome is gone | resets 00:00 UTC |
 | monthly, annual | 36000 s | each billing month, anchored on purchase day |
-| trip | 10800 s | the 7 days of the pass |
+| trip | 10800 s | each billing month, anchored on purchase day |
 | bonus (referrals, packs) | added seconds | never expire, spent last |
 
-Spend order. Free: daily, then welcome, then bonus. Paid: plan, then bonus.
-Daily and welcome are tracked per user AND per install id, and the larger
-"used" figure wins, so signing out or reinstalling never refills them.
+Spend order. Free: welcome, then daily, then bonus. Paid: plan, then bonus.
+The day the welcome runs out ends at the paywall; daily seconds start at the
+next 00:00 UTC.
+
+"Used" is the largest of three figures: by user, by install id, and by Apple
+account (a hash of Apple's `sub`, which survives deleting the account). So
+signing out, reinstalling, or deleting the account and coming back never
+refills anything. On top of that, Apple's DeviceCheck remembers on its own
+servers that an iPhone has had its welcome, even after an erase. A new account
+on such an iPhone gets the daily seconds only. A blocked person or iPhone gets
+no free seconds at all; paid seconds are never affected.
+
+With `REQUIRE_SIGN_IN=true` (production), guests have no free seconds: the
+socket answers `error` `sign_in_required` and closes 4401.
 
 Usage is an append-only ledger. A debit carries an idempotency key
 (`<stream_id>:<tick>`), so a retried write can never charge twice. The
@@ -35,8 +46,9 @@ exists anywhere.
 anonymous user for this install. `install_id` is a UUID the app keeps in the
 Keychain.
 
-`POST /v1/auth/apple` `{identity_token, nonce, install_id, name?}` → same
-shape. Verifies the Apple identity token (Apple JWKS, audience = bundle id,
+`POST /v1/auth/apple` `{identity_token, nonce, install_id, name?, device_token?,
+authorization_code?}` → same shape. `device_token` is a DeviceCheck token
+(base64); `authorization_code` lets deletion revoke the Apple sign-in. Verifies the Apple identity token (Apple JWKS, audience = bundle id,
 nonce = sha256 of the raw nonce). If the Apple user is new, the calling
 install's anonymous user is upgraded in place (keeps sessions and usage).
 If the Apple user already exists, that user is returned and the anonymous
@@ -59,12 +71,23 @@ reuse of an old one revokes the family.
   "usage": {"remaining_seconds": int, "allowance_seconds": int,
             "period": "day|month|week", "resets_at": iso,
             "daily_remaining_seconds": int, "welcome_remaining_seconds": int,
-            "bonus_remaining_seconds": int, "used_today_seconds": int},
+            "bonus_remaining_seconds": int, "used_today_seconds": int,
+            "phase": "welcome|daily|plan",
+            "limit_code": null|"welcome_used|daily_limit|plan_limit"},
+  "needs_device_check": bool,
   "referral": {"code": "ORIS-XXXXXX", "claimed": int, "bonus_seconds_each": 1800,
                "can_claim": bool} }
 ```
-`DELETE /v1/me` → 204. Deletes the user, sessions, tokens. Ledger rows are
-anonymised (user id nulled, install id kept hashed) so abuse limits survive.
+`limit_code` says why nothing is left, and is null while anything is.
+
+`POST /v1/me/device` `{device_token}`: the answer to `needs_device_check`.
+
+`POST /v1/me/delete` `{reason?, comment?}` → 204. Deletes the user, sessions
+and tokens, and revokes the Apple sign-in when the Apple key is set. `reason`
+is one of `not_needed, accuracy, price, minutes, languages, other_app, privacy,
+other`, stored without the user id. Ledger rows are anonymised (user id nulled,
+install id and Apple account kept hashed) so the limits survive.
+`DELETE /v1/me` does the same without a reason.
 
 `GET /v1/config` (no auth) →
 `{languages: [{id, name, native_name, cloud: bool}], limits: {welcome_seconds, daily_seconds, plan_seconds, trip_seconds}, min_app_version, engines: {default: "soniox"}}`
@@ -88,7 +111,7 @@ Server messages, text:
 {"type":"usage","used_seconds":40,"remaining_seconds":247}
 {"type":"warning","code":"low_balance","remaining_seconds":60}
 {"type":"limit","code":"daily_limit|welcome_used|plan_limit","resets_at":iso,"grace_seconds":20}
-{"type":"error","code":"unsupported_pair|engine_unavailable|bad_request|unauthorized","message":"..."}
+{"type":"error","code":"unsupported_pair|engine_unavailable|bad_request|unauthorized|sign_in_required","message":"..."}
 {"type":"ended","seconds":93,"remaining_seconds":194}
 ```
 `turn` messages are whole-turn snapshots, not deltas: the client replaces

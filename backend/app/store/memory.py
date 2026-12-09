@@ -1,8 +1,7 @@
 """In-memory Store for tests and local dev.
 
-It is the reference implementation: `migrations/001_init.sql` (and
-`002_v1_1.sql` for the clarify allowance) mirror every method here as a
-Postgres function with the same name prefixed `oris_`.
+It is the reference implementation: `migrations/*.sql` mirror every method
+here as a Postgres function with the same name prefixed `oris_`.
 All methods run without awaiting, so each one is atomic on the event loop.
 """
 
@@ -15,6 +14,9 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
 
 from ..metering import (
+    ACCESS_BLOCKED,
+    ACCESS_NO_TRIAL,
+    ACCESS_OK,
     BUCKET_BONUS,
     BUCKET_PLAN,
     KIND_DEBIT,
@@ -35,6 +37,7 @@ from ..models import (
     StoreConfig,
     TransactionUpdate,
     User,
+    hash_subject,
     utcnow,
 )
 from .base import (
@@ -72,6 +75,10 @@ class MemoryStore:
         self.referral_claims: list[dict[str, Any]] = []
         self.feedback: list[dict[str, Any]] = []
         self.clarify_uses: list[dict[str, Any]] = []
+        self.install_states: dict[str, dict[str, Any]] = {}  # SQL: install_access
+        self.blocked_subjects: dict[str, str] = {}
+        self.deletion_reasons: list[dict[str, Any]] = []
+        self.apple_tokens: dict[str, str] = {}
 
     def now(self) -> datetime:
         return self.clock()
@@ -189,6 +196,7 @@ class MemoryStore:
     def _delete_user_row(self, user_id: str) -> None:
         """What `delete from users` does through the foreign keys."""
         self.users.pop(user_id, None)
+        self.apple_tokens.pop(user_id, None)
         self.sessions = {k: v for k, v in self.sessions.items() if v["user_id"] != user_id}
         self.refresh_tokens = {
             k: v for k, v in self.refresh_tokens.items() if v["user_id"] != user_id
@@ -215,6 +223,68 @@ class MemoryStore:
 
     async def delete_user(self, user_id: str) -> None:
         self._delete_user_row(user_id)
+
+    async def add_deletion_reason(
+        self, reason: Optional[str], comment: Optional[str], plan: str, account_age_days: int
+    ) -> None:
+        self.deletion_reasons.append(
+            {"reason": reason, "comment": comment, "plan": plan, "account_age_days": account_age_days}
+        )
+
+    async def save_apple_token(self, user_id: str, refresh_token: str) -> None:
+        if user_id in self.users:
+            self.apple_tokens[user_id] = refresh_token
+
+    async def apple_token(self, user_id: str) -> Optional[str]:
+        return self.apple_tokens.get(user_id)
+
+    # ---------------------------------------------------------- free-minute access
+
+    def _subject(self, user_id: str) -> Optional[str]:
+        user = self.users.get(user_id)
+        return hash_subject(user.apple_sub) if user and user.apple_sub else None
+
+    def _access(self, user_id: str, install_hash: Optional[str]) -> str:
+        state = self.install_states.get(install_hash or "", {}).get("state")
+        if state == "blocked" or self._subject(user_id) in self.blocked_subjects:
+            return ACCESS_BLOCKED
+        return ACCESS_NO_TRIAL if state in ("spent", "unverified") else ACCESS_OK
+
+    async def install_access(self, install_hash: str) -> Optional[str]:
+        return self.install_states.get(install_hash, {}).get("state")
+
+    async def set_install_access(
+        self, install_hash: str, state: str, subject_hash: Optional[str]
+    ) -> None:
+        if state not in ("granted", "spent", "unverified", "blocked"):
+            raise StoreError("invalid access state")
+        if self.install_states.get(install_hash, {}).get("state") != "blocked":
+            self.install_states[install_hash] = {"state": state, "subject_hash": subject_hash}
+
+    async def subject_had_trial(self, subject_hash: str) -> bool:
+        return any(
+            row["state"] == "granted" and row["subject_hash"] == subject_hash
+            for row in self.install_states.values()
+        )
+
+    async def block_user(self, user_id: str, reason: str) -> int:
+        if user_id not in self.users:
+            raise StoreError("user_not_found")
+        subject = self._subject(user_id)
+        installs = {
+            r.install_hash
+            for r in self.ledger
+            if r.install_hash and (r.user_id == user_id or (subject and r.subject_hash == subject))
+        }
+        installs |= {t["install_hash"] for t in self.refresh_tokens.values() if t["user_id"] == user_id}
+        installs |= {
+            key for key, row in self.install_states.items() if subject and row["subject_hash"] == subject
+        }
+        for install in installs:
+            self.install_states[install] = {"state": "blocked", "subject_hash": subject}
+        if subject:
+            self.blocked_subjects[subject] = reason
+        return len(installs) + (1 if subject else 0)
 
     # ------------------------------------------------------------ refresh tokens
 
@@ -271,7 +341,16 @@ class MemoryStore:
         if user_id not in self.users:
             raise StoreError("user_not_found")
         ents = [e for e in self.entitlements.values() if e.user_id == user_id]
-        return compute_balance(self.config.limits, ents, self.ledger, user_id, install_hash, self.now())
+        return compute_balance(
+            self.config.limits,
+            ents,
+            self.ledger,
+            user_id,
+            install_hash,
+            self.now(),
+            subject_hash=self._subject(user_id),
+            access=self._access(user_id, install_hash),
+        )
 
     async def get_balance(self, user_id: str, install_hash: str) -> Balance:
         return self._balance(user_id, install_hash)
@@ -312,6 +391,7 @@ class MemoryStore:
                     entitlement_id=before.entitlement_id if bucket == BUCKET_PLAN else None,
                     idempotency_key=idempotency_key,
                     reason="interpret",
+                    subject_hash=self._subject(user_id),
                 )
             )
         after = self._balance(user_id, install_hash)

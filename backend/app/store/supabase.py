@@ -1,7 +1,7 @@
 """Supabase (Postgres) Store.
 
 Every method is one call to a Postgres function from migrations/001_init.sql
-(or 002_v1_1.sql)
+and the later migrations
 through PostgREST (`POST {SUPABASE_URL}/rest/v1/rpc/<function>`) with the
 service-role key, so each step is one transaction. There is no business
 logic here: only argument and result mapping.
@@ -74,6 +74,8 @@ def _balance(row: dict[str, Any]) -> Balance:
         welcome_remaining=int(row["welcome_remaining"]),
         bonus_remaining=int(row["bonus_remaining"]),
         used_today=int(row["used_today"]),
+        welcome_today=int(row.get("welcome_today", 0)),
+        access=row.get("access", "ok"),
     )
 
 
@@ -228,6 +230,58 @@ class SupabaseStore:
 
     async def delete_user(self, user_id: str) -> None:
         await self._rpc("oris_delete_user", {"p_user_id": user_id})
+
+    async def add_deletion_reason(
+        self, reason: Optional[str], comment: Optional[str], plan: str, account_age_days: int
+    ) -> None:
+        await self._rpc(
+            "oris_add_deletion_reason",
+            {
+                "p_reason": reason,
+                "p_comment": comment,
+                "p_plan": plan,
+                "p_account_age_days": account_age_days,
+                "p_now": self._p_now(),
+            },
+        )
+
+    async def save_apple_token(self, user_id: str, refresh_token: str) -> None:
+        await self._rpc(
+            "oris_save_apple_token", {"p_user_id": user_id, "p_refresh_token": refresh_token}
+        )
+
+    async def apple_token(self, user_id: str) -> Optional[str]:
+        return await self._rpc("oris_apple_token", {"p_user_id": user_id}, retry=True)
+
+    # ---------------------------------------------------------- free-minute access
+
+    async def install_access(self, install_hash: str) -> Optional[str]:
+        return await self._rpc("oris_install_access", {"p_install_hash": install_hash}, retry=True)
+
+    async def set_install_access(
+        self, install_hash: str, state: str, subject_hash: Optional[str]
+    ) -> None:
+        await self._rpc(
+            "oris_set_install_access",
+            {
+                "p_install_hash": install_hash,
+                "p_state": state,
+                "p_subject_hash": subject_hash,
+                "p_now": self._p_now(),
+            },
+        )
+
+    async def subject_had_trial(self, subject_hash: str) -> bool:
+        return bool(
+            await self._rpc("oris_subject_had_trial", {"p_subject_hash": subject_hash}, retry=True)
+        )
+
+    async def block_user(self, user_id: str, reason: str) -> int:
+        return int(
+            await self._rpc(
+                "oris_block_user", {"p_user_id": user_id, "p_reason": reason, "p_now": self._p_now()}
+            )
+        )
 
     # ------------------------------------------------------------ refresh tokens
 

@@ -1,15 +1,20 @@
 """Pure balance maths. No I/O, no clocks: everything is passed in.
 
 This module is the single Python statement of the money rules in PROTOCOL.md.
-`MemoryStore` calls it directly; `migrations/001_init.sql` (`oris_balance`,
-`oris_debit`) mirrors it line for line. If you change a rule here, change the
+`MemoryStore` calls it directly; `migrations/003_free_minutes.sql`
+(`oris_balance`, `oris_debit`) mirrors it line for line. If you change a rule here, change the
 SQL in the same commit and run the Postgres parity tests (see README).
 
 Rules
 -----
-* free:  daily (300 s, resets 00:00 UTC) -> welcome (1800 s, once) -> bonus
-* paid:  plan (36000 s per billing month, or 10800 s per 7-day trip) -> bonus
-* daily and welcome "used" = max(used by this user, used by this install)
+* free:  welcome (1800 s, once) -> daily (300 s, resets 00:00 UTC) -> bonus
+* the daily seconds only start once the welcome is used up, and not before the
+  next 00:00 UTC, so the day the welcome runs out ends at the paywall
+* paid:  plan (36000 s per billing month; 10800 s for the Trip Pass) -> bonus
+* daily and welcome "used" = the largest of: used by this user, used on this
+  install, used by this Apple account (a hash that outlives a deleted account)
+* access (see install_access in the SQL): "no_trial" has no welcome seconds,
+  "blocked" has no free seconds of any kind; paid time is never touched
 * bonus = grants - bonus debits, per user, never expires, always spent last
 * plan usage is counted per entitlement (original transaction id), so moving
   a subscription between accounts with "restore" can never refill it
@@ -41,10 +46,13 @@ PAID_PLANS = (PLAN_ANNUAL, PLAN_MONTHLY, PLAN_TRIP)
 # When a user somehow holds two live entitlements, the bigger one wins.
 PLAN_RANK = {PLAN_ANNUAL: 3, PLAN_MONTHLY: 2, PLAN_TRIP: 1}
 
-FREE_ORDER = (BUCKET_DAILY, BUCKET_WELCOME, BUCKET_BONUS)
+FREE_ORDER = (BUCKET_WELCOME, BUCKET_DAILY, BUCKET_BONUS)
 PAID_ORDER = (BUCKET_PLAN, BUCKET_BONUS)
 
-TRIP_PERIOD = timedelta(days=7)
+# What a (user, install) pair may have for free.
+ACCESS_OK = "ok"
+ACCESS_NO_TRIAL = "no_trial"
+ACCESS_BLOCKED = "blocked"
 
 
 @dataclass(frozen=True)
@@ -69,6 +77,7 @@ class LedgerRow:
     entitlement_id: Optional[str] = None
     idempotency_key: Optional[str] = None
     reason: Optional[str] = None
+    subject_hash: Optional[str] = None  # the Apple account; survives account deletion
 
 
 @dataclass(frozen=True)
@@ -91,7 +100,7 @@ class Entitlement:
 class Balance:
     plan: str  # free | monthly | annual | trip
     entitlement_id: Optional[str]
-    period: str  # day | month | week
+    period: str  # day | month
     period_start: datetime
     resets_at: datetime
     allowance_seconds: int
@@ -100,6 +109,15 @@ class Balance:
     welcome_remaining: int
     bonus_remaining: int
     used_today: int
+    welcome_today: int = 0  # welcome seconds used since 00:00 UTC
+    access: str = ACCESS_OK
+
+    @property
+    def phase(self) -> str:
+        """plan | welcome (the one-time minutes) | daily."""
+        if self.paid:
+            return "plan"
+        return "welcome" if self.welcome_remaining > 0 else "daily"
 
     @property
     def paid(self) -> bool:
@@ -151,21 +169,16 @@ def add_months(dt: datetime, months: int) -> datetime:
     return dt.replace(year=year, month=month, day=day)
 
 
-def plan_period(plan: str, anchor: datetime, now: datetime) -> tuple[datetime, datetime]:
+def plan_period(anchor: datetime, now: datetime) -> tuple[datetime, datetime]:
     """[start, end) of the allowance period containing `now`.
 
-    monthly/annual: billing months anchored on the purchase instant; always
-    computed from the anchor (never iteratively) so a Jan 31 anchor gives
-    Feb 28, Mar 31, Apr 30...
-    trip: 7-day blocks from the purchase instant.
+    Billing months anchored on the purchase instant, the same for every plan;
+    always computed from the anchor (never iteratively) so a Jan 31 anchor
+    gives Feb 28, Mar 31, Apr 30...
     A `now` before the anchor (clock skew) falls in the first period.
     """
     a = as_utc(anchor)
     n = as_utc(now)
-    if plan == PLAN_TRIP:
-        k = max(0, (n - a) // TRIP_PERIOD)
-        start = a + TRIP_PERIOD * k
-        return start, start + TRIP_PERIOD
     k = (n.year - a.year) * 12 + (n.month - a.month)
     if add_months(a, k) > n:
         k -= 1
@@ -174,9 +187,7 @@ def plan_period(plan: str, anchor: datetime, now: datetime) -> tuple[datetime, d
 
 
 def period_name(plan: str) -> str:
-    if plan == PLAN_FREE:
-        return "day"
-    return "week" if plan == PLAN_TRIP else "month"
+    return "day" if plan == PLAN_FREE else "month"
 
 
 # ------------------------------------------------------------------- entitlements
@@ -231,6 +242,8 @@ def compute_balance(
     user_id: str,
     install_hash: Optional[str],
     now: datetime,
+    subject_hash: Optional[str] = None,
+    access: str = ACCESS_OK,
 ) -> Balance:
     """Balance for (user, install) at `now`, from the ledger alone.
 
@@ -243,26 +256,34 @@ def compute_balance(
     mine = [r for r in debits if r.user_id == user_id]
     here = [r for r in debits if install_hash is not None and r.install_hash == install_hash]
 
+    theirs = [r for r in debits if subject_hash is not None and r.subject_hash == subject_hash]
+
     def used(bucket: str, since: Optional[datetime]) -> int:
         def pick(rs: Iterable[LedgerRow]) -> int:
             return _sum(
                 r for r in rs if r.bucket == bucket and (since is None or r.created_at >= since)
             )
 
-        return max(pick(mine), pick(here))
+        return max(pick(mine), pick(here), pick(theirs))
 
-    daily_remaining = max(0, limits.daily_seconds - used(BUCKET_DAILY, today))
     welcome_remaining = max(0, limits.welcome_seconds - used(BUCKET_WELCOME, None))
+    if access != ACCESS_OK:
+        welcome_remaining = 0
+    welcome_today = used(BUCKET_WELCOME, today)
+    daily_remaining = max(0, limits.daily_seconds - used(BUCKET_DAILY, today))
+    if welcome_remaining > 0 or welcome_today > 0 or access == ACCESS_BLOCKED:
+        daily_remaining = 0  # not started yet (or not at all)
 
     granted = _sum(
         r for r in rows if r.kind == KIND_GRANT and r.bucket == BUCKET_BONUS and r.user_id == user_id
     )
     bonus_spent = _sum(r for r in mine if r.bucket == BUCKET_BONUS)
-    bonus_remaining = max(0, granted - bonus_spent)
+    bonus_remaining = 0 if access == ACCESS_BLOCKED else max(0, granted - bonus_spent)
 
     used_today = max(
         _sum(r for r in mine if r.created_at >= today),
         _sum(r for r in here if r.created_at >= today),
+        _sum(r for r in theirs if r.created_at >= today),
     )
 
     ent = pick_active_entitlement(entitlements, now)
@@ -273,15 +294,17 @@ def compute_balance(
             period="day",
             period_start=today,
             resets_at=next_day_start(now),
-            allowance_seconds=limits.daily_seconds,
+            allowance_seconds=limits.welcome_seconds if welcome_remaining > 0 else limits.daily_seconds,
             plan_remaining=0,
             daily_remaining=daily_remaining,
             welcome_remaining=welcome_remaining,
             bonus_remaining=bonus_remaining,
             used_today=used_today,
+            welcome_today=welcome_today,
+            access=access,
         )
 
-    start, end = plan_period(ent.plan, ent.purchase_date, now)
+    start, end = plan_period(ent.purchase_date, now)
     allowance = limits.plan_allowance(ent.plan)
     plan_used = _sum(
         r
@@ -302,6 +325,8 @@ def compute_balance(
         welcome_remaining=welcome_remaining,
         bonus_remaining=bonus_remaining,
         used_today=used_today,
+        welcome_today=welcome_today,
+        access=access,
     )
 
 
@@ -329,12 +354,12 @@ def plan_debit(balance: Balance, seconds: int) -> list[tuple[str, int]]:
     return takes
 
 
-def limit_code(balance: Balance, welcome_spent_this_stream: int = 0) -> str:
+def limit_code(balance: Balance) -> str:
     """The `limit.code` to show when `balance.remaining` is 0.
 
-    paid -> plan_limit. free -> welcome_used when this stream is the one that
-    finished the welcome allowance, otherwise daily_limit.
+    paid -> plan_limit. free -> welcome_used on the day the one-time minutes
+    run out (the daily ones start at `resets_at`), otherwise daily_limit.
     """
     if balance.paid:
         return "plan_limit"
-    return "welcome_used" if welcome_spent_this_stream > 0 else "daily_limit"
+    return "welcome_used" if balance.welcome_today > 0 else "daily_limit"

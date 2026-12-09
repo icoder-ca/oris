@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import __version__, routers
+from .apple_server import AppleServer
 from .appstore import build_verifier
 from .auth import AppleIdentityProvider, JwksFetcher, TokenService, fetch_apple_jwks
 from .config import Settings
@@ -114,6 +115,7 @@ def create_app(
     engine: Optional[InterpreterEngine] = None,
     *,
     apple_jwks_fetcher: Optional[JwksFetcher] = None,
+    apple_server: Optional[AppleServer] = None,
     monotonic: Callable[[], float] = time.monotonic,
     watchdog_interval: float = 0.5,
     setup_logging: Optional[bool] = None,
@@ -143,6 +145,10 @@ def create_app(
         clock=store.now,
         jwks_fetcher=apple_jwks_fetcher or fetch_apple_jwks,
     )
+    if apple_server is None and settings.apple_private_key:
+        apple_server = AppleServer(
+            settings.apple_team_id, settings.apple_key_id, settings.apple_private_key, settings.apple_bundle_id
+        )
     engines = build_registry(settings, engine)
     llm = llm if llm is not None else build_llm(settings)
     relay = Relay(
@@ -164,6 +170,7 @@ def create_app(
             # paid plans: clarifications per user per hour (free users have a fixed allowance)
             "clarify": RateLimiter(settings.clarify_per_hour, 3600, monotonic),
         },
+        apple_server=apple_server,
         llm=llm,
     )
 
@@ -179,6 +186,7 @@ def create_app(
                 "engines": [e["id"] for e in engines.available()],
                 "llm": llm.name if llm is not None else "none",
                 "appstore_env": settings.appstore_env,
+                "device_check": apple_server is not None,
             },
         )
         yield
@@ -186,6 +194,8 @@ def create_app(
         await engines.aclose()
         if llm is not None:
             await llm.aclose()
+        if apple_server is not None:
+            await apple_server.aclose()
         await store.aclose()
 
     app = FastAPI(

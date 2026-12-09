@@ -65,7 +65,7 @@ from .engines.base import (
 from .engines.routing import ENGINE_AUTO
 from .languages import is_supported
 from .llm import LLM
-from .metering import BUCKET_WELCOME, Balance, limit_code
+from .metering import Balance, limit_code
 from .models import User, iso
 from .refine import refine_turn, worth_refining
 from .store.base import Store
@@ -299,6 +299,14 @@ class Relay:
         engine_stream: Optional[EngineStream] = None
         try:
             balance = await self.store.get_balance(user.id, install_hash)
+            if self.settings.require_sign_in and user.is_anonymous and not balance.paid:
+                # A guest is one HTTP call to make, so a guest has no free minutes.
+                await self._reject(
+                    ws,
+                    {"type": "error", "code": "sign_in_required", "message": "Sign in to use Oris."},
+                    CLOSE_UNAUTHORIZED,
+                )
+                return
             if balance.remaining <= 0:
                 await self._reject(
                     ws,
@@ -398,7 +406,6 @@ class _Stream:
         self.retry_amount: Optional[int] = None  # a failed tick is retried with the same amount
         self.debit_failures = 0
         self.next_debit_at = 0.0
-        self.welcome_spent = 0
         self.warned = False
         self.in_grace = False
         self.grace_deadline = 0.0
@@ -610,7 +617,6 @@ class _Stream:
         self.tick += 1
         self.submitted += amount
         self.billed += result.debited
-        self.welcome_spent += result.by_bucket.get(BUCKET_WELCOME, 0)
         self.balance = result.balance
         self.remaining = result.balance.remaining
         await self.send(
@@ -652,7 +658,7 @@ class _Stream:
         await self.send(
             {
                 "type": "limit",
-                "code": limit_code(self.balance, self.welcome_spent),
+                "code": limit_code(self.balance),
                 "resets_at": iso(self.balance.resets_at),
                 "grace_seconds": grace,
             }

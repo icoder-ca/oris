@@ -129,11 +129,19 @@ struct RootView: View {
         .preferredColorScheme(appearance.scheme)
         #if DEBUG
         .fullScreenCover(isPresented: $debugPlans) { PlansView() }
+        .fullScreenCover(isPresented: $debugPaywall) {
+            PlansView(occasion: .init(welcomeEnded: true, back: .now.addingTimeInterval(5 * 3600)))
+        }
+        .fullScreenCover(isPresented: $debugDelete) { DeleteAccountView() }
+        .fullScreenCover(isPresented: $debugProfile) { ProfileView() }
         #endif
     }
 
     #if DEBUG
     @State private var debugPlans = ProcessInfo.processInfo.arguments.contains("-OrisOpenPlans")
+    @State private var debugPaywall = ProcessInfo.processInfo.arguments.contains("-OrisOpenPaywall")
+    @State private var debugDelete = ProcessInfo.processInfo.arguments.contains("-OrisOpenDelete")
+    @State private var debugProfile = ProcessInfo.processInfo.arguments.contains("-OrisOpenProfile")
     #endif
 }
 

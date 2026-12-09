@@ -382,7 +382,7 @@ def test_relay_with_the_qwen_engine_end_to_end(make_app):
             ("them", "es", "en", "¿Qué tal?", "How are you?"),
             ("you", "en", "es", "Hello there", "Hola ahí"),
         ]
-        assert rest[-1] == {"type": "ended", "seconds": 0, "remaining_seconds": 2100}
+        assert rest[-1] == {"type": "ended", "seconds": 0, "remaining_seconds": 1800}
         assert all(s["finished_by_client"] and s["audio_bytes"] == len(TO_ES) * FRAME for s in server.sessions)
 
 

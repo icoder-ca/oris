@@ -15,11 +15,14 @@ kill_timeout = "30s"   # > uvicorn's --timeout-graceful-shutdown (20 s)
   ENGINE = "soniox"
   APPSTORE_ENV = "production"
   LOG_LEVEL = "INFO"
-  # Free plan: 20 cloud minutes a day, no one-time welcome grant.
+  # Free plan: 30 minutes once, then 5 minutes a day (from the next 00:00 UTC).
+  WELCOME_SECONDS = "1800"
   DAILY_SECONDS = "300"
-  WELCOME_SECONDS = "0"
+  # Everyone signs in with Apple; guests get no free minutes or invite bonus.
+  REQUIRE_SIGN_IN = "true"
+  REFERRAL_REQUIRE_SIGNED_IN = "true"
   # Secrets (AUTH_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
-  # SONIOX_API_KEY, APPSTORE_APPLE_ID) are set with `fly secrets set`, not here.
+  # SONIOX_API_KEY, APPSTORE_APPLE_ID, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY) are set with `fly secrets set`, not here.
 
 [http_service]
   internal_port = 8080

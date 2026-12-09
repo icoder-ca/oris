@@ -39,7 +39,7 @@ from typing import Any, Mapping, Optional, Protocol
 import jwt
 
 from .config import Settings
-from .metering import PLAN_TRIP, TRIP_PERIOD
+from .metering import PLAN_TRIP, add_months
 from .models import NotificationMeta, TransactionUpdate
 
 log = logging.getLogger("oris.appstore")
@@ -367,7 +367,7 @@ def update_from_transaction(info: TransactionInfo, product_plans: Mapping[str, s
     if expires is None:
         if plan != PLAN_TRIP:
             raise AppStoreError("invalid_transaction", "subscription has no expiry date")
-        expires = info.purchase_date + TRIP_PERIOD
+        expires = add_months(info.purchase_date, 1)
     return TransactionUpdate(
         original_transaction_id=info.original_transaction_id,
         transaction_id=info.transaction_id,
