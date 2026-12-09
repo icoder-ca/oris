@@ -63,7 +63,7 @@ struct PlansView: View {
         ScrollView {
             VStack(spacing: 0) {
                 // A window onto the conversation behind.
-                Color.clear.frame(height: 330)
+                Color.clear.frame(height: 372)
 
                 hero
                     .padding(.horizontal, OrisTheme.gutter)

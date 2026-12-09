@@ -144,8 +144,8 @@ struct StoryBackdrop: View {
             // The page settles out of the story so the headline reads.
             LinearGradient(
                 stops: [
-                    .init(color: Self.ground(dark).opacity(0), location: 0.47),
-                    .init(color: Self.ground(dark).opacity(0.92), location: 0.60),
+                    .init(color: Self.ground(dark).opacity(0), location: 0.40),
+                    .init(color: Self.ground(dark).opacity(0.94), location: 0.50),
                     .init(color: Self.ground(dark).opacity(0.55), location: 1),
                 ],
                 startPoint: .top, endPoint: .bottom
