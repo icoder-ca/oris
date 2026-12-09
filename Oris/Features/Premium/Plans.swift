@@ -29,7 +29,7 @@ struct OrisPlan: Identifiable, Hashable {
         OrisPlan(
             id: "trip", badge: "SILVER", name: "Trip Pass",
             pitch: "3 hours of interpreting for the month you travel.",
-            price: "$2.99", period: "/ month", fineprint: "Cancel anytime", saving: nil
+            price: "$3.99", period: "/ month", fineprint: "Cancel anytime", saving: nil
         ),
     ]
 }
@@ -276,7 +276,7 @@ struct PlansView: View {
         let fallback: Decimal = switch option.id {
         case "annual": 59.99
         case "monthly": 8.99
-        default: 2.99
+        default: 3.99
         }
         let product = store.product(forPlan: option.id)
         var perHour = (product?.price ?? fallback) / tier.hours, floored = Decimal()
