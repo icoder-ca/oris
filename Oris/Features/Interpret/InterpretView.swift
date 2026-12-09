@@ -13,7 +13,7 @@ struct InterpretView: View {
 
     /// Mid-conversation the card and header fold into the pill at the top,
     /// leaving the transcript and the mic.
-    private var focused: Bool { model.isListening && !model.turns.isEmpty }
+    private var focused: Bool { model.transcriptOpen && !model.turns.isEmpty }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -26,14 +26,14 @@ struct InterpretView: View {
                             .transition(.scale(scale: 0.4, anchor: .top).combined(with: .opacity))
                     }
 
-                    if !model.isListening {
+                    if !model.transcriptOpen {
                         ModePicker()
                             .transition(.scale(scale: 0.9).combined(with: .opacity))
                     }
 
                     ConversationStage()
 
-                    if !model.isListening {
+                    if !model.transcriptOpen {
                         PhraseStickerRow()
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
@@ -63,7 +63,15 @@ struct InterpretView: View {
                     .transition(.scale(scale: 0.6, anchor: .top).combined(with: .opacity).combined(with: .offset(y: -8)))
                 }
             }
-            .onChange(of: model.isListening) { _, listening in
+            .overlay(alignment: .topLeading) {
+                // Where the minutes chip sits, a live dial while the cloud is metering.
+                if focused, model.engineKind == .cloud {
+                    LiveMeter()
+                        .padding(.leading, 12)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                }
+            }
+            .onChange(of: model.transcriptOpen) { _, listening in
                 guard !listening else { return }
                 // Stopped: the transcript folds up, so bring the controls back.
                 withAnimation(.smooth(duration: 0.5)) { proxy.scrollTo(topAnchor, anchor: .top) }

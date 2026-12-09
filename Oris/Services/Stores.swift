@@ -9,7 +9,7 @@ import Observation
 /// and ticks down between server updates so the chip moves smoothly.
 @Observable
 final class UsageMeter {
-    static let welcomeAllowance = 30 * 60
+    static let welcomeAllowance = 20 * 60
 
     private(set) var remainingSeconds = UsageMeter.welcomeAllowance
     private(set) var allowanceSeconds = UsageMeter.welcomeAllowance

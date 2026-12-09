@@ -145,8 +145,7 @@ struct ModelPickerOverlay: View {
             }
         } label: {
             HStack(spacing: 14) {
-                Sticker(model.emoji, size: 28, tilt: 0)
-                    .frame(width: 40)
+                ModelEmblem(model: model, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
                         Text(model.name)

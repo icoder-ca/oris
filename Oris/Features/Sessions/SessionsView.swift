@@ -39,6 +39,9 @@ struct SessionsView: View {
                                         SessionCard(session: session)
                                     }
                                     .buttonStyle(PressScaleStyle())
+                                    .swipeToDelete {
+                                        withAnimation { model.sessions.remove(session) }
+                                    }
                                     .contextMenu {
                                         ShareLink(item: session.transcript) {
                                             Label("Share transcript", systemImage: "square.and.arrow.up")
@@ -90,6 +93,15 @@ struct SessionsView: View {
 private struct UsageStrip: View {
     let usage: UsageMeter
 
+    /// When the minutes come back, and what you always have.
+    private var detail: String {
+        if usage.isPremium { return "Every accent, every language" }
+        if let date = usage.resetsAt, date > .now {
+            return "Refills at \(date.formatted(date: .omitted, time: .shortened)) · on-device interpreting included"
+        }
+        return "Refills daily · on-device interpreting included"
+    }
+
     var body: some View {
         HStack(spacing: 14) {
             ZStack {
@@ -110,14 +122,16 @@ private struct UsageStrip: View {
                         .font(.oris(24, weight: .bold, relativeTo: .title2))
                         .monospacedDigit()
                         .contentTransition(.numericText())
-                    Text(usage.isPremium ? "minutes left" : "free minutes left")
+                    Text(usage.isPremium ? "minutes left this month" : "of 20 minutes left today")
                         .font(.orisLabel(.subheadline, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
                 .foregroundStyle(OrisTheme.ink)
-                Text(usage.isPremium ? "Every accent, every language" : "On-device interpreting is always free")
+                Text(detail)
                     .font(.orisLabel(.caption, weight: .regular))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             Spacer(minLength: 0)
         }

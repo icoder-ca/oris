@@ -18,18 +18,18 @@ struct OrisPlan: Identifiable, Hashable {
     static let all: [OrisPlan] = [
         OrisPlan(
             id: "annual", badge: "BEST VALUE", name: "Annual",
-            pitch: "A year of conversations, for less than a coffee a month.",
+            pitch: "10 hours of interpreting every month, all year.",
             price: "$4.99", period: "/ month", fineprint: "$59.99 billed yearly", saving: "SAVE 44%"
         ),
         OrisPlan(
             id: "monthly", badge: "FLEXIBLE", name: "Monthly",
-            pitch: "Everything in Premium, one month at a time.",
+            pitch: "10 hours of interpreting, one month at a time.",
             price: "$8.99", period: "/ month", fineprint: "Cancel anytime", saving: nil
         ),
         OrisPlan(
             id: "trip", badge: "ONE TRIP", name: "Trip Pass",
-            pitch: "A week of Premium for the trip you’re about to take.",
-            price: "$4.99", period: "/ week", fineprint: "Cancel anytime", saving: nil
+            pitch: "3 hours of interpreting for the month you travel.",
+            price: "$2.99", period: "/ month", fineprint: "Cancel anytime", saving: nil
         ),
     ]
 }
@@ -63,15 +63,15 @@ struct PlansView: View {
         ScrollView {
             VStack(spacing: 0) {
                 // A window onto the conversation behind.
-                Color.clear.frame(height: 352)
+                Color.clear.frame(height: 330)
 
                 hero
                     .padding(.horizontal, OrisTheme.gutter)
-                    .padding(.bottom, 30)
+                    .padding(.bottom, 24)
 
                 sectionTitle("WHERE IT CHANGES THINGS")
                 UseCaseCarousel()
-                    .padding(.bottom, 34)
+                    .padding(.bottom, 26)
 
                 VStack(spacing: 26) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -165,6 +165,10 @@ struct PlansView: View {
                 .font(.orisLabel(.body, weight: .regular))
                 .foregroundStyle(OrisTheme.graphite)
                 .fixedSize(horizontal: false, vertical: true)
+            Label("Runs on the most advanced speech and translation technology in the world.", systemImage: "sparkles")
+                .font(.orisLabel(.footnote, weight: .medium))
+                .foregroundStyle(OrisTheme.ink.opacity(0.75))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -199,7 +203,7 @@ struct PlansView: View {
                 .font(.oris(11, weight: .bold, relativeTo: .caption2))
                 .tracking(1.6)
                 .foregroundStyle(.secondary)
-            feature("clock", "Ten hours of interpreting", "Refilled every month. Trip Pass gives three hours for the week.")
+            feature("clock", "Ten hours of interpreting", "Refilled every month. Trip Pass gives three hours.")
             feature("captions.bubble", "Live subtitles", "Read every word as they say it, in your language.")
             feature("globe", "50+ languages, both ways", "Switch pairs mid-trip. No downloads to manage.")
             feature("text.page", "Saved sessions", "Every conversation kept as a transcript you can search.")
@@ -288,7 +292,7 @@ struct PlansView: View {
                 Task { await buy() }
             }
 
-            Text(store.product(forPlan: plan.id).map { "\($0.displayPrice) \(plan.id == "annual" ? "billed yearly" : plan.id == "trip" ? "a week" : "a month") · Cancel anytime in Settings" } ?? "\(plan.fineprint) · Cancel anytime in Settings")
+            Text(store.product(forPlan: plan.id).map { "\($0.displayPrice) \(plan.id == "annual" ? "billed yearly" : "a month") · Cancel anytime in Settings" } ?? "\(plan.fineprint) · Cancel anytime in Settings")
                 .font(.orisLabel(.caption, weight: .regular))
                 .foregroundStyle(OrisTheme.graphite)
                 .contentTransition(.opacity)
@@ -320,8 +324,8 @@ private struct PlanPlate: View {
         Button(action: choose) {
             HStack(spacing: 14) {
                 ZStack {
-                    Circle().fill(MicPlate.rimMetal)
-                    Circle().fill(OrisTheme.tile).padding(3)
+                    Circle().strokeBorder(OrisTheme.ink.opacity(isSelected ? 0 : 0.25), lineWidth: 1.5)
+                    Circle().fill(OrisTheme.violet.opacity(isSelected ? 0.18 : 0))
                     if isSelected {
                         Circle()
                             .fill(RadialGradient(colors: [Color(red: 0.95, green: 0.80, blue: 1.0), OrisTheme.violet], center: .center, startRadius: 0, endRadius: 8))
@@ -340,10 +344,16 @@ private struct PlanPlate: View {
                         Text(plan.badge)
                             .font(.oris(9, weight: .bold, relativeTo: .caption2))
                             .tracking(0.6)
-                            .foregroundStyle(Color(white: 0.12))
-                            .padding(.horizontal, 6)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .background(MicPlate.rimMetal, in: .capsule)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(red: 0.70, green: 0.56, blue: 1.0), OrisTheme.violet],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing
+                                ),
+                                in: .capsule
+                            )
                     }
                     Text(plan.pitch)
                         .font(.orisLabel(.caption, weight: .regular))

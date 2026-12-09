@@ -41,6 +41,23 @@ final class InterpretViewModel {
     private(set) var engineKind: EngineKind?
     /// On-device hears one language at a time: whose turn it is.
     private(set) var heard: Speaker = .you
+    /// The transcript is unfolded. It opens with speech and folds away
+    /// three seconds after the last words, or three seconds after stopping.
+    private(set) var transcriptOpen = false
+    private var foldTask: Task<Void, Never>?
+
+    private func keepTranscriptOpen() {
+        if !transcriptOpen {
+            withAnimation(.spring(duration: 0.55, bounce: 0.22)) { transcriptOpen = true }
+        }
+        foldTask?.cancel()
+        foldTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let self else { return }
+            withAnimation(.spring(duration: 0.55, bounce: 0.22)) { self.transcriptOpen = false }
+        }
+    }
+
     /// The mic is closed and the last words are arriving.
     private(set) var isFinishing = false
     /// "Getting English ready…" while a language downloads.
@@ -193,6 +210,8 @@ final class InterpretViewModel {
         preparing = nil
         lowBalance = nil
         captions.end()
+        // Leave the last lines up for a moment after stopping.
+        if transcriptOpen || !turns.isEmpty { keepTranscriptOpen() }
         // The allowance ran out mid-conversation: say so once the mic is down.
         if let pendingLimit {
             prompt = pendingLimit
@@ -246,6 +265,7 @@ final class InterpretViewModel {
             if value > 0.3 { silentFor = 0 }
         case .turnBegan(let turn):
             silentFor = 0
+            keepTranscriptOpen()
             withAnimation(.spring(duration: 0.45, bounce: 0.35)) {
                 activeSpeaker = turn.speaker
                 turns.append(turn)
@@ -257,12 +277,14 @@ final class InterpretViewModel {
                 turns[index].translation = translation
             }
             captions.show(turns[index])
+            keepTranscriptOpen()
         case .turnEnded(let id):
             guard let index = turns.lastIndex(where: { $0.id == id }) else { return }
             withAnimation(.smooth(duration: 0.25)) {
                 turns[index].isFinal = true
             }
             captions.show(turns[index])
+            keepTranscriptOpen()
             if autoSpeak { speak(turns[index]) }
         case .turnRefined(let id, let source, let translation):
             guard let index = turns.lastIndex(where: { $0.id == id }) else { return }

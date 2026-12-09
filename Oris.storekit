@@ -80,7 +80,7 @@
         {
           "adHocOffers": [],
           "codeOffers": [],
-          "displayPrice": "4.99",
+          "displayPrice": "2.99",
           "familyShareable": false,
           "groupNumber": 3,
           "internalID": "10000333",
@@ -93,7 +93,7 @@
             }
           ],
           "productID": "com.xectalabs.oris.premium.trip",
-          "recurringSubscriptionPeriod": "P1W",
+          "recurringSubscriptionPeriod": "P1M",
           "referenceName": "Trip Pass",
           "subscriptionGroupID": "21000001",
           "type": "RecurringSubscription",

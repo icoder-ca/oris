@@ -87,38 +87,51 @@ private struct LimitSheet: View {
 
     private var title: String {
         switch code {
-        case "plan_limit": "You’ve used this period’s hours"
-        case "welcome_used": "Your free minutes are used"
-        default: "Today’s free minutes are used"
+        case "plan_limit": "You’ve used this month’s hours"
+        default: "That’s today’s 20 minutes"
         }
     }
 
     private var detail: String {
-        var lines: [String] = []
-        if let resetsAt, resetsAt > .now {
-            let sameDay = Calendar.current.isDate(resetsAt, inSameDayAs: .now)
-            let when = sameDay
-                ? "at \(resetsAt.formatted(date: .omitted, time: .shortened))"
-                : "on \(resetsAt.formatted(.dateTime.weekday(.wide).hour().minute()))"
-            lines.append(code == "plan_limit" ? "Your hours refill \(when)." : "Five more free minutes arrive \(when).")
+        guard let resetsAt, resetsAt > .now else {
+            return code == "plan_limit" ? "Your hours refill with your next billing period." : "They’re back tomorrow."
         }
-        lines.append("You can keep talking with on-device interpreting, which is free and unlimited. Premium brings back automatic speaker detection and every language.")
-        return lines.joined(separator: " ")
+        let sameDay = Calendar.current.isDate(resetsAt, inSameDayAs: .now)
+        let when = sameDay
+            ? "at \(resetsAt.formatted(date: .omitted, time: .shortened))"
+            : "on \(resetsAt.formatted(.dateTime.weekday(.wide).hour().minute()))"
+        return code == "plan_limit" ? "Your hours refill \(when)." : "They’re back \(when)."
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Image(systemName: "hourglass.bottomhalf.filled")
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(OrisTheme.ink)
-            Text(title)
-                .font(.orisDisplay(.title, weight: .light))
-                .foregroundStyle(OrisTheme.ink)
-            Text(detail)
-                .font(.orisLabel(.body, weight: .regular))
-                .foregroundStyle(OrisTheme.graphite)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(.orisDisplay(.title, weight: .light))
+                    .foregroundStyle(OrisTheme.ink)
+                Text("\(detail) Until then Oris keeps interpreting on your iPhone, no minutes needed.")
+                    .font(.orisLabel(.subheadline, weight: .regular))
+                    .foregroundStyle(OrisTheme.graphite)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if code != "plan_limit" {
+                VStack(alignment: .leading, spacing: 11) {
+                    Text("WITH PREMIUM")
+                        .font(.oris(11, weight: .bold, relativeTo: .caption2))
+                        .tracking(1.6)
+                        .foregroundStyle(.secondary)
+                    value("clock", "Ten hours every month")
+                    value("person.2.wave.2", "Both speakers told apart for you")
+                    value("globe", "Every accent, 50+ languages")
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .orisTile(radius: 22)
+            }
+
             Spacer(minLength: 0)
+
             Button {
                 dismiss()
                 seePlans()
@@ -132,20 +145,31 @@ private struct LimitSheet: View {
             }
             .buttonStyle(PressScaleStyle())
             Button { dismiss() } label: {
-                Text("Carry on, on device")
-                    .font(.orisLabel(.body, weight: .bold))
-                    .foregroundStyle(OrisTheme.ink)
+                Text("Keep going on iPhone")
+                    .font(.orisLabel(.subheadline, weight: .bold))
+                    .foregroundStyle(OrisTheme.graphite)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .overlay(Capsule().strokeBorder(OrisTheme.ink.opacity(0.25), lineWidth: 1))
-                    .contentShape(.capsule)
+                    .frame(height: 36)
+                    .contentShape(.rect)
             }
-            .buttonStyle(PressScaleStyle())
+            .buttonStyle(.plain)
         }
         .padding(24)
-        .padding(.top, 10)
-        .presentationDetents([.height(420)])
+        .padding(.top, 14)
+        .presentationDetents([.height(code == "plan_limit" ? 300 : 470)])
         .presentationDragIndicator(.visible)
+    }
+
+    private func value(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .regular))
+                .foregroundStyle(OrisTheme.violet)
+                .frame(width: 22)
+            Text(text)
+                .font(.orisLabel(.subheadline, weight: .medium))
+                .foregroundStyle(OrisTheme.ink)
+        }
     }
 }
 

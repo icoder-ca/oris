@@ -22,8 +22,8 @@ struct UsageSheet: View {
             guard let date = model.usage.resetsAt else { return "of this period’s hours" }
             return "refills \(date.formatted(.dateTime.month(.abbreviated).day()))"
         }
-        guard let date = model.usage.resetsAt, date > .now else { return "+ 5 free min every day" }
-        return "+ 5 free min at \(date.formatted(date: .omitted, time: .shortened))"
+        guard let date = model.usage.resetsAt, date > .now else { return "20 minutes, every day" }
+        return "back to 20 at \(date.formatted(date: .omitted, time: .shortened))"
     }
 
     private var freeConversations: Int {

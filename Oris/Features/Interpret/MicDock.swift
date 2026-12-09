@@ -28,9 +28,10 @@ struct MicDock: View {
                         .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                 }
 
-                HStack(spacing: 24) {
+                HStack(alignment: .top, spacing: 24) {
                     sideButton(
                         symbol: "plus.bubble.fill",
+                        caption: "New chat",
                         label: "New conversation",
                         isDimmed: model.turns.isEmpty || model.isListening
                     ) {
@@ -42,6 +43,7 @@ struct MicDock: View {
 
                     sideButton(
                         symbol: model.autoSpeak ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                        caption: model.autoSpeak ? "Voice on" : "Voice off",
                         label: model.autoSpeak ? "Reading translations aloud" : "Read translations aloud",
                         isDimmed: !model.autoSpeak
                     ) {
@@ -124,14 +126,21 @@ struct MicDock: View {
         String(format: "%d:%02d", model.elapsed / 60, model.elapsed % 60)
     }
 
-    private func sideButton(symbol: String, label: String, isDimmed: Bool, action: @escaping () -> Void) -> some View {
+    private func sideButton(symbol: String, caption: String, label: String, isDimmed: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
+          VStack(spacing: 5) {
             Image(systemName: symbol)
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(OrisTheme.ink.opacity(isDimmed ? 0.4 : 1))
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 54, height: 54)
                 .glassEffect(.regular.interactive(), in: .circle)
+            Text(caption)
+                .font(.oris(10, weight: .bold, relativeTo: .caption2))
+                .foregroundStyle(OrisTheme.ink.opacity(isDimmed ? 0.4 : 0.7))
+                .contentTransition(.opacity)
+          }
+          .padding(.top, 16)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

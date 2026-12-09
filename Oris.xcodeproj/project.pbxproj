@@ -24,6 +24,7 @@
 		4962A9F709D8989E13A70EF8 /* OrisAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7797AC27D592D8F3FAAF509 /* OrisAPI.swift */; };
 		4ECA39E4F3C9EE5AF64DA1D9 /* ClarifySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3497A669186565E315286E29 /* ClarifySheet.swift */; };
 		5014BC6E20D8D0A13195C657 /* ConversationStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 826BE52691DCB1DF6EF66DB7 /* ConversationStage.swift */; };
+		51F045ACBAE99426E85A45B3 /* ModelEmblems.swift in Sources */ = {isa = PBXBuildFile; fileRef = 313ADA55921664582554A8E5 /* ModelEmblems.swift */; };
 		556103FB458FDFE0CB6188D5 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F35619026F80C1ED6440272C /* Models.swift */; };
 		59FC9E573EFDFD3E904AEA62 /* InterpreterEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88AAE2E4EC1E3EF2C6B93E20 /* InterpreterEngine.swift */; };
 		66FA79EEEB255BEA27936C69 /* OrisApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE448B7477BBFAF882ADBA75 /* OrisApp.swift */; };
@@ -88,6 +89,7 @@
 		2B76A51CB57028FAC0B4D6B6 /* Oris.storekit */ = {isa = PBXFileReference; path = Oris.storekit; sourceTree = "<group>"; };
 		2C254F02C360005BA15B289E /* InterpretViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterpretViewModel.swift; sourceTree = "<group>"; };
 		2D0A83047E85CD3B2426D629 /* LiveInterpreterEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveInterpreterEngine.swift; sourceTree = "<group>"; };
+		313ADA55921664582554A8E5 /* ModelEmblems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelEmblems.swift; sourceTree = "<group>"; };
 		3497A669186565E315286E29 /* ClarifySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClarifySheet.swift; sourceTree = "<group>"; };
 		462830D64E5CE472FD7C9D1A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5495B8386FFDEF3CAC8580AD /* RenderCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderCache.swift; sourceTree = "<group>"; };
@@ -287,6 +289,7 @@
 				2C254F02C360005BA15B289E /* InterpretViewModel.swift */,
 				DF8156AB3BEA9B017EA4F834 /* LanguagePickerSheet.swift */,
 				732DB168309E75DBB36DFEA0 /* MicDock.swift */,
+				313ADA55921664582554A8E5 /* ModelEmblems.swift */,
 				03999315D4FEE80E57772110 /* ModelPicker.swift */,
 				0765F417318C6F68AA94FB5A /* UsageSheet.swift */,
 			);
@@ -423,6 +426,7 @@
 				84CEAEF7EA5B5229E0DCE0BD /* LiveInterpreterEngine.swift in Sources */,
 				81925F546B2037E35853C91A /* MicDock.swift in Sources */,
 				72E72058A3DE9C1CCF760C10 /* MicPlate.swift in Sources */,
+				51F045ACBAE99426E85A45B3 /* ModelEmblems.swift in Sources */,
 				3B13961FD770D323E5CF1231 /* ModelPicker.swift in Sources */,
 				556103FB458FDFE0CB6188D5 /* Models.swift in Sources */,
 				6BEAE9B044FDAF5BC3D51DA5 /* OnDeviceStream.swift in Sources */,

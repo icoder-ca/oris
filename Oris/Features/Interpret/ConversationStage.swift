@@ -11,13 +11,13 @@ struct ConversationStage: View {
             if model.turns.isEmpty {
                 EmptyStage()
                     .transition(.scale(scale: 0.94).combined(with: .opacity))
-            } else if !model.isListening && !expanded {
+            } else if !model.transcriptOpen && !expanded {
                 FoldedTranscript {
                     withAnimation(.spring(duration: 0.5, bounce: 0.2)) { expanded = true }
                 }
                 .transition(.scale(scale: 0.92, anchor: .top).combined(with: .opacity))
             } else {
-                if !model.isListening {
+                if !model.transcriptOpen {
                     HStack {
                         Button {
                             withAnimation(.spring(duration: 0.5, bounce: 0.2)) { expanded = false }
@@ -43,7 +43,7 @@ struct ConversationStage: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .onChange(of: model.isListening) { _, listening in
+        .onChange(of: model.transcriptOpen) { _, listening in
             if !listening { withAnimation(.spring(duration: 0.5, bounce: 0.2)) { expanded = false } }
         }
     }
@@ -113,11 +113,16 @@ private struct EmptyStage: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            ZStack {
-                Ripples()
-                Sticker("🎙️", size: 48, tilt: 0, floats: true)
+            Button { model.toggle() } label: {
+                ZStack {
+                    Ripples()
+                    Sticker("🎙️", size: 48, tilt: 0, floats: true)
+                }
+                .frame(width: 140, height: 88)
+                .contentShape(.rect)
             }
-            .frame(height: 88)
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Start listening")
 
             TimelineView(.periodic(from: .now, by: 3.2)) { context in
                 let showTarget = !reduceMotion && Int(context.date.timeIntervalSinceReferenceDate / 3.2) % 2 == 1
