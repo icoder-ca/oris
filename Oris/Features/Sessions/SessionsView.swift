@@ -122,7 +122,7 @@ private struct UsageStrip: View {
                         .font(.oris(24, weight: .bold, relativeTo: .title2))
                         .monospacedDigit()
                         .contentTransition(.numericText())
-                    Text(usage.isPremium ? "minutes left this month" : "of 20 minutes left today")
+                    Text(usage.isPremium ? "minutes left this month" : "of 5 minutes left today")
                         .font(.orisLabel(.subheadline, weight: .medium))
                         .foregroundStyle(.secondary)
                 }

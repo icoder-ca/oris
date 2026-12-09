@@ -9,7 +9,11 @@ struct OrisApp: App {
     @State private var store: SubscriptionStore
     @State private var account: Account
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("oris.onboarded") private var onboarded = false
+    #if DEBUG
+    private let skipSignIn = ProcessInfo.processInfo.arguments.contains("-OrisSkipWelcome")
+    #else
+    private let skipSignIn = false
+    #endif
 
     init() {
         // Navigation titles in the same Helvetica Neue as everything else.
@@ -31,11 +35,6 @@ struct OrisApp: App {
             sessions.seedSamples()
         }
         if arguments.contains("-OrisProbe") { Task { await Probe.run() } }
-        if arguments.contains("-OrisShowWelcome") {
-            UserDefaults.standard.set(false, forKey: "oris.onboarded")
-        } else if arguments.contains("-OrisSkipWelcome") {
-            UserDefaults.standard.set(true, forKey: "oris.onboarded")
-        }
         #endif
         // Composition root: the server client, the account built on it, the
         // store that reports purchases to it, and the interpreter.
@@ -59,13 +58,13 @@ struct OrisApp: App {
         WindowGroup {
             RootView()
                 .overlay {
-                    if !onboarded {
-                        WelcomeView {
-                            withAnimation(.smooth(duration: 0.5)) { onboarded = true }
-                        }
-                        .transition(.opacity.combined(with: .scale(scale: 1.06)))
+                    // No account, no app: Sign in with Apple every launch until they do.
+                    if account.needsSignIn && !skipSignIn {
+                        WelcomeView()
+                            .transition(.opacity.combined(with: .scale(scale: 1.06)))
                     }
                 }
+                .animation(.smooth(duration: 0.5), value: account.needsSignIn)
                 .environment(router)
                 .environment(interpreter)
                 .environment(store)

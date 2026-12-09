@@ -394,7 +394,7 @@ struct PlanStatusCard: View {
             guard let date = usage.resetsAt else { return "Refills every month" }
             return "Refills \(date.formatted(.dateTime.month(.abbreviated).day()))"
         }
-        guard let date = usage.resetsAt, date > .now else { return "20 min every day" }
+        guard let date = usage.resetsAt, date > .now else { return "5 min every day" }
         return "Refills at \(date.formatted(date: .omitted, time: .shortened))"
     }
 

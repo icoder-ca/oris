@@ -20,6 +20,16 @@ final class Account {
     /// False in builds with no server address: the app is on-device only.
     var isConnected: Bool { api.isConfigured }
     var isSignedIn: Bool { user.map { !$0.isAnonymous } ?? false }
+
+    /// Remembered between launches so a signed-in person who opens Oris
+    /// offline isn't sent back to the sign-in screen.
+    private(set) var rememberedSignIn = UserDefaults.standard.bool(forKey: Account.signedInKey) {
+        didSet { UserDefaults.standard.set(rememberedSignIn, forKey: Account.signedInKey) }
+    }
+    private static let signedInKey = "oris.signedInWithApple"
+
+    /// Oris is only usable with an account: everyone signs in with Apple first.
+    var needsSignIn: Bool { isConnected && !isSignedIn && !rememberedSignIn }
     var firstName: String? { user?.name?.split(separator: " ").first.map(String.init) }
     /// Passed to the App Store with each purchase so the server can tie it to this user.
     var purchaseToken: UUID? { user.flatMap { UUID(uuidString: $0.id) } }
@@ -50,6 +60,7 @@ final class Account {
 
     private func apply(_ me: APIMe) {
         user = me.user
+        rememberedSignIn = !me.user.isAnonymous
         plan = me.plan
         referral = me.referral
         usage.apply(me.usage, plan: me.plan)
@@ -83,6 +94,7 @@ final class Account {
         isWorking = true
         defer { isWorking = false }
         _ = try await api.signInWithApple(identityToken: token, nonce: rawNonce, name: name)
+        rememberedSignIn = true
         await refresh()
         await syncSessions()
     }
@@ -103,6 +115,7 @@ final class Account {
         defer { isWorking = false }
         await api.signOut()
         user = nil
+        rememberedSignIn = false
         // Back to this iPhone's guest account.
         await refresh()
     }
@@ -113,6 +126,7 @@ final class Account {
         try await api.deleteAccount()
         sessions.removeAll()
         user = nil
+        rememberedSignIn = false
         await refresh()
     }
 

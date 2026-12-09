@@ -88,7 +88,7 @@ private struct LimitSheet: View {
     private var title: String {
         switch code {
         case "plan_limit": "You’ve used this month’s hours"
-        default: "That’s today’s 20 minutes"
+        default: "That’s today’s 5 minutes"
         }
     }
 

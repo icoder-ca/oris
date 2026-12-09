@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		129BD0F4061E0F97FAFC5D30 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E67F46AE5994D640F2A1B947 /* Assets.xcassets */; };
+		1411D241A29C4EBE4849B912 /* Oris.icon in Resources */ = {isa = PBXBuildFile; fileRef = 2AD1568D07F3C24DCCB478C0 /* Oris.icon */; };
 		174C66DA0FCB05E523D6130A /* AutoLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFF107FFACEB3A08D154D35F /* AutoLanguage.swift */; };
 		1BBF5E600918C9A2FAC994C1 /* OrisTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 083CB6DE78C535AA73DC3F81 /* OrisTheme.swift */; };
 		27494D0863716EE0FA6C8E18 /* Phrasebook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ABB065731674CE6AA03D18E /* Phrasebook.swift */; };
@@ -87,6 +88,7 @@
 		1807BF86138046C0D6E5F1F3 /* Oris.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Oris.entitlements; sourceTree = "<group>"; };
 		2833D997FBA5B0932FD34B8C /* Oris.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Oris.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2ABB065731674CE6AA03D18E /* Phrasebook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phrasebook.swift; sourceTree = "<group>"; };
+		2AD1568D07F3C24DCCB478C0 /* Oris.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = Oris.icon; sourceTree = "<group>"; };
 		2B76A51CB57028FAC0B4D6B6 /* Oris.storekit */ = {isa = PBXFileReference; path = Oris.storekit; sourceTree = "<group>"; };
 		2C254F02C360005BA15B289E /* InterpretViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterpretViewModel.swift; sourceTree = "<group>"; };
 		2D0A83047E85CD3B2426D629 /* LiveInterpreterEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveInterpreterEngine.swift; sourceTree = "<group>"; };
@@ -235,6 +237,7 @@
 				E67F46AE5994D640F2A1B947 /* Assets.xcassets */,
 				462830D64E5CE472FD7C9D1A /* Info.plist */,
 				1807BF86138046C0D6E5F1F3 /* Oris.entitlements */,
+				2AD1568D07F3C24DCCB478C0 /* Oris.icon */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -394,6 +397,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				129BD0F4061E0F97FAFC5D30 /* Assets.xcassets in Resources */,
+				1411D241A29C4EBE4849B912 /* Oris.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -470,7 +474,7 @@
 		4AA0240128498697B582AFE9 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Oris;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Oris/Resources/Oris.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -585,7 +589,7 @@
 		D1D4BB07ED54F6D8D91DC085 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Oris;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Oris/Resources/Oris.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";

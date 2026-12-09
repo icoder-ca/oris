@@ -1,13 +1,14 @@
 import AuthenticationServices
 import SwiftUI
 
-/// First launch: the tiger cub says hello in language after language over
-/// a field of drifting greetings, then the way in.
+/// The front door: the tiger cub says hello in language after language over
+/// a field of drifting greetings, then Sign in with Apple, the only way in.
+/// Shown on every launch until the person has an account.
 struct WelcomeView: View {
-    var onFinish: () -> Void
-
+    @Environment(Account.self) private var account
     @State private var stage = 0
     @State private var apple = AppleSignIn()
+    @State private var problem: String?
 
     private static let hellos: [(flag: String, text: String)] = [
         ("🇺🇸", "Hello!"), ("🇭🇰", "哈囉！"), ("🇮🇹", "Ciao!"), ("🇪🇸", "¡Hola!"),
@@ -52,7 +53,7 @@ struct WelcomeView: View {
                         .font(.oris(36, weight: .bold, relativeTo: .largeTitle))
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
-                    Text("Oris interprets both sides of a conversation, live, in 18 languages.")
+                    Text("Oris interprets both sides of a conversation, live, in 54 languages.")
                         .font(.orisDisplay(.body, weight: .light))
                         .foregroundStyle(.white.opacity(0.7))
                         .multilineTextAlignment(.center)
@@ -66,21 +67,25 @@ struct WelcomeView: View {
                 VStack(spacing: 12) {
                     FreeMinutesBadge()
 
-                    WelcomeButton(title: "Continue with Apple", style: .light) {
-                        Image(systemName: "apple.logo")
-                            .font(.system(size: 21, weight: .medium))
+                    WelcomeButton(title: account.isWorking ? "Signing in…" : "Continue with Apple", style: .light) {
+                        if account.isWorking {
+                            ProgressView().tint(.black)
+                        } else {
+                            Image(systemName: "apple.logo")
+                                .font(.system(size: 21, weight: .medium))
+                        }
                     } action: {
-                        apple.start { onFinish() }
+                        signIn()
                     }
+                    .disabled(account.isWorking)
 
-                    WelcomeButton(title: "Continue with email", style: .glass, mark: {
-                        Text(verbatim: "📧").font(.system(size: 21))
-                    }, action: onFinish)
-
-                    Button("Not now", action: onFinish)
-                        .font(.orisLabel(.subheadline, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .padding(.top, 2)
+                    if let problem {
+                        Text(problem)
+                            .font(.orisLabel(.footnote, weight: .medium))
+                            .foregroundStyle(Color(red: 1, green: 0.45, blue: 0.45))
+                            .multilineTextAlignment(.center)
+                            .transition(.opacity)
+                    }
 
                     (Text("By continuing you agree to the ") + Text("Terms").underline() + Text(" and ") + Text("Privacy Policy").underline() + Text("."))
                         .font(.orisLabel(.caption2, weight: .regular))
@@ -100,6 +105,21 @@ struct WelcomeView: View {
             for next in 1...3 {
                 try? await Task.sleep(for: .milliseconds(next == 1 ? 120 : 260))
                 withAnimation(.spring(duration: 0.8, bounce: 0.28)) { stage = next }
+            }
+        }
+    }
+
+    private func signIn() {
+        problem = nil
+        apple.start(prepare: account.prepare) { result in
+            Task {
+                do {
+                    try await account.finishAppleSignIn(result)
+                } catch let error as ASAuthorizationError where error.code == .canceled {
+                    // Closed Apple's sheet: stay here, nothing to say.
+                } catch {
+                    withAnimation { problem = "Couldn’t sign in. Check your connection and try again." }
+                }
             }
         }
     }
@@ -137,14 +157,14 @@ struct WelcomeView: View {
 
 // MARK: - Pieces
 
-/// The gift: 45 free minutes, with a slow shine crossing it.
+/// The gift: 5 free minutes a day, with a slow shine crossing it.
 private struct FreeMinutesBadge: View {
     @State private var shine = false
 
     var body: some View {
         HStack(spacing: 8) {
             Text(verbatim: "🎁").font(.system(size: 15))
-            Text("45 free minutes to start")
+            Text("5 free minutes every day")
                 .font(.orisLabel(.footnote, weight: .bold))
                 .foregroundStyle(.white)
         }
@@ -245,16 +265,16 @@ nonisolated private struct Triangle: Shape {
 
 // MARK: - Sign in with Apple
 
-/// Runs the Sign in with Apple sheet for a custom button. There is no
-/// account backend yet, so any outcome carries on into the app.
+/// Runs the Sign in with Apple sheet for a custom button and hands back
+/// Apple's answer for the account to verify with the Oris server.
 @Observable
 final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
-    private var done: (() -> Void)?
+    private var done: ((Result<ASAuthorization, any Error>) -> Void)?
 
-    func start(_ completion: @escaping () -> Void) {
+    func start(prepare: (ASAuthorizationAppleIDRequest) -> Void, _ completion: @escaping (Result<ASAuthorization, any Error>) -> Void) {
         done = completion
         let request = ASAuthorizationAppleIDProvider().createRequest()
-        request.requestedScopes = [.fullName, .email]
+        prepare(request)
         let controller = ASAuthorizationController(authorizationRequests: [request])
         controller.delegate = self
         controller.presentationContextProvider = self
@@ -262,11 +282,11 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
     }
 
     nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-        Task { @MainActor in self.finish() }
+        MainActor.assumeIsolated { finish(.success(authorization)) }
     }
 
     nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        Task { @MainActor in self.finish() }
+        MainActor.assumeIsolated { finish(.failure(error)) }
     }
 
     nonisolated func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
@@ -278,12 +298,12 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthoriz
         }
     }
 
-    private func finish() {
-        done?()
+    private func finish(_ result: Result<ASAuthorization, any Error>) {
+        done?(result)
         done = nil
     }
 }
 
 #Preview {
-    WelcomeView {}
+    WelcomeView()
 }

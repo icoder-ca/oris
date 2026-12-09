@@ -16,7 +16,7 @@ kill_timeout = "30s"   # > uvicorn's --timeout-graceful-shutdown (20 s)
   APPSTORE_ENV = "production"
   LOG_LEVEL = "INFO"
   # Free plan: 20 cloud minutes a day, no one-time welcome grant.
-  DAILY_SECONDS = "1200"
+  DAILY_SECONDS = "300"
   WELCOME_SECONDS = "0"
   # Secrets (AUTH_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
   # SONIOX_API_KEY, APPSTORE_APPLE_ID) are set with `fly secrets set`, not here.
