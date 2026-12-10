@@ -11,3 +11,4 @@ __pycache__/
 *.pyc
 backend/certs/*.cer
 backend/certs/*.p8
+*.p8

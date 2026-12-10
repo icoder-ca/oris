@@ -18,3 +18,4 @@ pytest.ini
 fly.toml
 Dockerfile
 .dockerignore
+*.p8
