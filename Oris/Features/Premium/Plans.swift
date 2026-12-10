@@ -44,7 +44,12 @@ struct PlansView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @Environment(SubscriptionStore.self) private var store
-    @State private var selected: String
+    /// Nothing is chosen for you: the page waits for a tap on a plan.
+    @State private var selected: String?
+    /// The plans have scrolled into view once.
+    @State private var plansSeen = false
+    /// Ticks to pass light across the three plans, one after another.
+    @State private var nudge = 0
     @State private var notice: Notice?
     @State private var welcome: Welcome?
     @Environment(AppRouter.self) private var router
@@ -85,13 +90,14 @@ struct PlansView: View {
 
     init(initial: String? = nil, showsClose: Bool = true, occasion: Occasion? = nil) {
         self.occasion = occasion
-        _selected = State(initialValue: initial ?? OrisPlan.all[0].id)
+        _selected = State(initialValue: initial)
         self.showsClose = showsClose
     }
 
-    private var plan: OrisPlan { OrisPlan.all.first { $0.id == selected } ?? OrisPlan.all[0] }
+    private var plan: OrisPlan? { OrisPlan.all.first { $0.id == selected } }
 
     var body: some View {
+      ScrollViewReader { scroller in
         ScrollView {
             VStack(spacing: 0) {
                 // A window onto the conversation behind.
@@ -109,7 +115,13 @@ struct PlansView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         sectionTitle("CHOOSE YOUR PLAN", padded: false)
                         plates
+                            .id("plans")
+                            .onScrollVisibilityChange(threshold: 0.35) { visible in
+                                if visible { plansSeen = true }
+                            }
                         PromoCodeField(typing: $typingCode)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 2)
                     }
                     included
                     ResearchCard()
@@ -127,7 +139,16 @@ struct PlansView: View {
             scrolled = offset
         }
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if !typingCode { checkout.transition(.opacity) } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !typingCode {
+                checkout {
+                    withAnimation(.smooth(duration: 0.5)) { scroller.scrollTo("plans", anchor: .center) }
+                    plansSeen = true
+                    nudge += 1
+                }
+                .transition(.opacity)
+            }
+        }
         .animation(.smooth(duration: 0.25), value: typingCode)
         .background { StoryBackdrop(focus: min(1, max(0, scrolled / 300))) }
         .toolbarVisibility(.hidden, for: .navigationBar)
@@ -138,6 +159,16 @@ struct PlansView: View {
             Text(notice?.message ?? "")
         }
         .task { if store.products.isEmpty { await store.load() } }
+        // Until a plan is chosen, light crosses the three of them every few
+        // seconds: once they've been seen, and again whenever asked.
+        .task(id: plansSeen) {
+            guard plansSeen else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            while !Task.isCancelled, selected == nil {
+                nudge += 1
+                try? await Task.sleep(for: .seconds(4.5))
+            }
+        }
         .fullScreenCover(item: $welcome) { item in
             PremiumWelcome(tier: PlanTier(plan: item.id)) {
                 welcome = nil
@@ -145,6 +176,7 @@ struct PlansView: View {
                 dismiss()
             }
         }
+      }
     }
 
     // MARK: Top
@@ -244,10 +276,18 @@ struct PlansView: View {
 
     private var plates: some View {
         VStack(spacing: 10) {
-            ForEach(OrisPlan.all) { option in
-                PlanPlate(plan: option, price: storePrice(option) ?? option.price, value: valueLine(option), isSelected: option.id == selected) {
+            ForEach(Array(OrisPlan.all.enumerated()), id: \.element) { index, option in
+                PlanPlate(
+                    plan: option, price: storePrice(option) ?? option.price, value: valueLine(option),
+                    isSelected: option.id == selected, order: index, nudge: selected == nil ? nudge : 0
+                ) {
                     withAnimation(.spring(duration: 0.45, bounce: 0.32)) { selected = option.id }
                 }
+                // Each plan rises into place as the list scrolls into view.
+                .opacity(plansSeen ? 1 : 0)
+                .offset(y: plansSeen ? 0 : 26)
+                .blur(radius: plansSeen ? 0 : 6)
+                .animation(.spring(duration: 0.6, bounce: 0.22).delay(Double(index) * 0.09), value: plansSeen)
             }
         }
     }
@@ -344,6 +384,7 @@ struct PlansView: View {
     }
 
     private func buy() async {
+        guard let plan else { return }
         switch await store.purchase(plan: plan.id) {
         case .purchased:
             welcome = Welcome(id: plan.id)
@@ -358,18 +399,35 @@ struct PlansView: View {
 
     // MARK: Checkout
 
-    private var checkout: some View {
+    private var finePrint: String {
+        guard let plan else { return "Three plans · Cancel anytime in Settings" }
+        let price = store.product(forPlan: plan.id).map { "\($0.displayPrice) \(plan.id == "annual" ? "billed yearly" : "a month")" } ?? plan.fineprint
+        return "\(price) · Cancel anytime in Settings"
+    }
+
+
+    /// The slider waits, dimmed, until a plan is chosen; touching it before
+    /// then brings the plans to the middle of the screen.
+    private func checkout(showPlans: @escaping () -> Void) -> some View {
         VStack(spacing: 8) {
-            SlideToUpgrade(label: plan.id == "trip" ? "slide to get the pass" : "slide to go Premium", busy: store.isPurchasing) {
+            SlideToUpgrade(label: plan == nil ? "choose a plan" : plan?.id == "trip" ? "slide to get the pass" : "slide to go Premium", busy: store.isPurchasing) {
                 Task { await buy() }
             }
+            .allowsHitTesting(plan != nil)
+            .overlay {
+                if plan == nil {
+                    Color.clear.contentShape(.rect).onTapGesture(perform: showPlans)
+                        .accessibilityLabel("Choose a plan")
+                        .accessibilityAddTraits(.isButton)
+                }
+            }
 
-            Text(store.product(forPlan: plan.id).map { "\($0.displayPrice) \(plan.id == "annual" ? "billed yearly" : "a month") · Cancel anytime in Settings" } ?? "\(plan.fineprint) · Cancel anytime in Settings")
+            Text(finePrint)
                 .font(.orisLabel(.caption, weight: .regular))
                 .foregroundStyle(OrisTheme.graphite)
                 .contentTransition(.opacity)
         }
-        .animation(.smooth(duration: 0.3), value: plan.id)
+        .animation(.smooth(duration: 0.3), value: selected)
         .padding(.horizontal, OrisTheme.gutter)
         .padding(.top, 14)
         .padding(.bottom, 6)
@@ -402,48 +460,83 @@ private struct PromoCodeField: View {
     }
 
     private var cleaned: String { code }
+    @State private var open = false
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Image(systemName: "ticket")
-                .font(.system(size: 16, weight: .regular))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(OrisTheme.graphite)
-                .frame(width: 24)
 
-            TextField("Promo code", text: entry)
-                .font(.orisLabel(.subheadline, weight: .bold))
-                .tracking(cleaned.isEmpty ? 0 : 1.2)
-                .foregroundStyle(OrisTheme.ink)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .submitLabel(.go)
-                .focused($focused)
-                .frame(maxHeight: .infinity)
-                .onSubmit(apply)
-                .onChange(of: focused) { _, now in typing = now }
+            if open {
+                TextField("Promo code", text: entry)
+                    .font(.orisLabel(.footnote, weight: .bold))
+                    .tracking(cleaned.isEmpty ? 0 : 1)
+                    .foregroundStyle(OrisTheme.ink)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .submitLabel(.go)
+                    .focused($focused)
+                    .frame(maxHeight: .infinity)
+                    .onSubmit(apply)
+                    .transition(.opacity)
 
-            if !cleaned.isEmpty {
-                Button(action: apply) {
-                    Text("Apply")
-                        .font(.orisLabel(.footnote, weight: .bold))
-                        .foregroundStyle(OrisTheme.onInk)
-                        .padding(.horizontal, 14)
-                        .frame(height: 32)
-                        .background(OrisTheme.ink, in: .capsule)
+                if !cleaned.isEmpty {
+                    Button(action: apply) {
+                        Text("Apply")
+                            .font(.orisLabel(.caption, weight: .bold))
+                            .foregroundStyle(OrisTheme.onInk)
+                            .padding(.horizontal, 12)
+                            .frame(height: 26)
+                            .background(OrisTheme.ink, in: .capsule)
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .transition(.scale(scale: 0.7).combined(with: .opacity))
                 }
-                .buttonStyle(PressScaleStyle())
-                .transition(.scale(scale: 0.7).combined(with: .opacity))
+            } else {
+                Text("Have a promo code?")
+                    .font(.orisLabel(.footnote, weight: .medium))
+                    .foregroundStyle(OrisTheme.graphite)
+                    .fixedSize()
+                    .transition(.opacity)
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 10)
-        .frame(height: 52)
-        .glassEffect(.regular, in: .capsule)
+        .padding(.leading, open ? 14 : 12)
+        .padding(.trailing, open ? 7 : 12)
+        .frame(maxWidth: open ? .infinity : nil)
+        .frame(height: open ? 40 : 30)
+        // Closed it is a quiet line of text; opened, the glass grows out to a field.
+        .glassEffect(open ? .regular : .identity, in: .capsule)
+        .contentShape(.capsule)
+        .overlay {
+            // Closed, the whole line is the button that opens it.
+            if !open {
+                Button {
+                    withAnimation(.spring(duration: 0.45, bounce: 0.28)) { open = true }
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(120))
+                        focused = true
+                    }
+                } label: {
+                    Color.clear.contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Have a promo code?")
+            }
+        }
+        .onChange(of: focused) { _, now in
+            typing = now
+            // Left empty, it folds away again.
+            if !now, cleaned.isEmpty {
+                withAnimation(.spring(duration: 0.4, bounce: 0.15)) { open = false }
+            }
+        }
         .animation(.spring(duration: 0.35, bounce: 0.3), value: cleaned.isEmpty)
-        .sensoryFeedback(.impact(weight: .light), trigger: fallback)
+        .sensoryFeedback(.selection, trigger: open)
         // If the App Store link can't open, Apple's own sheet takes the code.
         .offerCodeRedemption(isPresented: $fallback) { _ in }
         .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(open ? [] : .isButton)
     }
 
     private func apply() {
@@ -466,9 +559,14 @@ private struct PlanPlate: View {
     /// "About 60 conversations a month · $0.49 an hour".
     let value: String
     let isSelected: Bool
+    /// Place in the list, so the light reaches each plan in turn.
+    var order = 0
+    /// Changes to send a soft pass of light across the glass.
+    var nudge = 0
     var choose: () -> Void
 
     @State private var sweep: CGFloat = -1.2
+    @State private var lift = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var tier: PlanTier { PlanTier(plan: plan.id) }
@@ -547,7 +645,7 @@ private struct PlanPlate: View {
                 )
             }
             .shadow(color: tier.deep.opacity(isSelected ? 0.25 : 0), radius: 14, y: 6)
-            .scaleEffect(isSelected ? 1 : 0.975)
+            .scaleEffect(isSelected ? 1 : (lift ? 0.99 : 0.975))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -555,6 +653,17 @@ private struct PlanPlate: View {
             guard now, !reduceMotion else { return }
             sweep = -1.2
             withAnimation(.easeInOut(duration: 0.8).delay(0.05)) { sweep = 1.4 }
+        }
+        .onChange(of: nudge) { _, tick in
+            guard tick > 0, !isSelected, !reduceMotion else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(order * 220))
+                sweep = -1.2
+                withAnimation(.easeInOut(duration: 0.9)) { sweep = 1.4 }
+                withAnimation(.spring(duration: 0.35, bounce: 0.3)) { lift = true }
+                try? await Task.sleep(for: .milliseconds(380))
+                withAnimation(.spring(duration: 0.5, bounce: 0.2)) { lift = false }
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(plan.name), \(tier.hype.capitalized). \(price) \(plan.period). \(plan.pitch)")
