@@ -173,6 +173,8 @@ final class Account {
         return result
     }
 
+    func serverTranslatesSongs() async -> Bool { await api.translatesSongs() }
+
     /// Redeems a promo code with the server and takes on whatever it gave.
     func redeem(promo code: String) async throws -> APIPromo {
         let result = try await api.redeemPromo(code)

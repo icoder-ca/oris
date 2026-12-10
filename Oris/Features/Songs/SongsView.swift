@@ -25,6 +25,8 @@ final class SongsModel {
     private(set) var localJob: TranslationSession.Configuration?
     /// Why the words are showing untranslated, if they are.
     private(set) var untranslated: String?
+    /// The languages a song can be shown in here; nil until that is known.
+    private(set) var offered: [Language]?
     let music = AppleMusicWatcher()
     let ear = SongListener()
 
@@ -109,8 +111,23 @@ final class SongsModel {
         }
     }
 
+    /// With a language model on the server every language works; without
+    /// one only those Apple can translate on the iPhone are offered.
+    func findLanguages(account: Account) async {
+        let all = Language.catalog.filter { !$0.isAuto }
+        if await account.serverTranslatesSongs() {
+            offered = all
+            return
+        }
+        let apple = Set(await LanguageAvailability().supportedLanguages.compactMap { $0.languageCode?.identifier })
+        offered = all.filter { apple.contains(Locale.Language(identifier: $0.id).languageCode?.identifier ?? "") }
+    }
+
     /// The same song again, in another language.
     func retarget(account: Account, language: Language) {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-OrisSongDemo") { return }
+        #endif
         guard let song, phase != .idle, phase != .hearing else { return }
         load(song, account: account, language: language)
     }
@@ -239,8 +256,12 @@ struct SongsView: View {
     /// The language the words are shown in; starts as the one you speak.
     @AppStorage("oris.songLanguage") private var chosen = ""
 
+    private var languages: [Language] {
+        model.offered ?? Language.catalog.filter { !$0.isAuto }
+    }
+
     private var language: Language {
-        Language.catalog.first { $0.id == chosen } ?? interpreter.pair.source
+        languages.first { $0.id == chosen } ?? languages.first { $0.id == interpreter.pair.source.id } ?? languages.first ?? .english
     }
 
     var body: some View {
@@ -267,7 +288,11 @@ struct SongsView: View {
             .padding(.horizontal, OrisTheme.gutter)
             .animation(.smooth(duration: 0.35), value: model.phase)
         }
-        .task { await model.connect(account: account, language: language) }
+        .task {
+            await model.findLanguages(account: account)
+            await model.connect(account: account, language: language)
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: model.phase == .hearing)
         .onChange(of: model.music.song) { model.follow(account: account, language: language) }
         .onChange(of: chosen) { model.retarget(account: account, language: language) }
         .translationTask(model.localJob) { session in
@@ -320,7 +345,7 @@ struct SongsView: View {
     private var languageMenu: some View {
         Menu {
             Picker("Translate to", selection: $chosen) {
-                ForEach(Language.catalog.filter { !$0.isAuto }) { option in
+                ForEach(languages) { option in
                     Text("\(option.flag)  \(option.name)").tag(option.id)
                 }
             }
@@ -340,7 +365,7 @@ struct SongsView: View {
             .contentShape(.capsule)
         }
         .glassEffect(.regular.interactive(), in: .capsule)
-        .onAppear { if chosen.isEmpty { chosen = interpreter.pair.source.id } }
+        .onChange(of: model.offered) { if chosen != language.id { chosen = language.id } }
         .accessibilityLabel("Translate to \(language.name)")
     }
 
@@ -399,30 +424,36 @@ struct SongsView: View {
         .padding(.horizontal, 12)
     }
 
+    /// Wide and inviting until a song is found, then it tucks itself into
+    /// the corner and keeps time while the words take the screen.
     private var footer: some View {
-        VStack(spacing: 10) {
-            if model.phase == .hearing {
-                Button("Cancel") { model.reset() }
-                    .font(.orisLabel(.body, weight: .bold))
-                    .foregroundStyle(OrisTheme.ink)
-                    .frame(height: 52)
-            } else if model.phase != .loading {
-                InkButton(title: model.phase == .idle ? "Listen for a song" : "Listen for another") {
-                    model.listen(account: account, language: language)
-                }
+        let playing = model.phase == .lyrics
+        return VStack(spacing: playing ? -37 : 12) {
+            ListenButton(
+                mode: playing ? .playing : model.phase == .hearing ? .hearing : .invite,
+                title: model.phase == .hearing ? "Listening, tap to stop" : model.phase == .idle ? "Listen for a song" : "Listen for another"
+            ) {
+                if model.phase == .hearing { model.reset() } else { model.listen(account: account, language: language) }
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .opacity(model.phase == .loading ? 0 : 1)
+            .disabled(model.phase == .loading)
 
             HStack(spacing: 6) {
                 Circle()
                     .fill(model.music.song != nil ? Color.green : OrisTheme.graphite.opacity(0.4))
                     .frame(width: 6, height: 6)
-                Text(sourceLine)
+                Text(sourceLine).lineLimit(1)
             }
             .font(.orisLabel(.caption, weight: .medium))
             .foregroundStyle(OrisTheme.graphite)
             .frame(height: 18)
+            .frame(maxWidth: .infinity, alignment: playing ? .leading : .center)
+            .padding(.trailing, playing ? 72 : 0)
         }
+        .padding(.top, 6)
         .padding(.bottom, 10)
+        .animation(.spring(duration: 0.55, bounce: 0.28), value: model.phase)
     }
 
     private var sourceLine: String {
@@ -485,6 +516,93 @@ private struct LyricsScroll: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(isOn ? 1 : (isPast ? 0.28 : 0.5))
         .animation(.smooth(duration: 0.35), value: isOn)
+    }
+}
+
+/// The one control in music mode. It glows with the spectrum, its bars keep
+/// time, and once a song is found it shrinks to a round key in the corner.
+private struct ListenButton: View {
+    enum Mode { case invite, hearing, playing }
+    let mode: Mode
+    let title: String
+    var action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    private var compact: Bool { mode == .playing }
+    private var colors: [Color] { OrisTheme.spectrum + [OrisTheme.spectrum[0]] }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Beat(lively: mode != .invite, color: OrisTheme.onInk)
+                if !compact {
+                    Text(title)
+                        .font(.orisLabel(.body, weight: .bold))
+                        .foregroundStyle(OrisTheme.onInk)
+                        .lineLimit(1)
+                        .contentTransition(.opacity)
+                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                }
+            }
+            .frame(maxWidth: compact ? nil : .infinity)
+            .frame(width: compact ? 56 : nil, height: compact ? 56 : 60)
+            .background(OrisTheme.ink, in: .capsule)
+            .overlay { ring }
+            .background { halo }
+            .contentShape(.capsule)
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(compact ? "Listen for another song" : title)
+    }
+
+    /// A turning rim of colour, brightest while listening.
+    private var ring: some View {
+        TimelineView(.animation(paused: still)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            Capsule()
+                .strokeBorder(
+                    AngularGradient(colors: colors, center: .center, angle: .degrees(t * (mode == .hearing ? 150 : 45))),
+                    lineWidth: mode == .hearing ? 2.5 : 1.5
+                )
+                .opacity(mode == .invite ? 0.7 : 1)
+        }
+    }
+
+    /// The same colours, soft and breathing, behind the button.
+    private var halo: some View {
+        TimelineView(.animation(paused: still)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let breath = 0.5 + 0.5 * sin(t * (mode == .hearing ? 5 : 1.8))
+            Capsule()
+                .fill(AngularGradient(colors: colors, center: .center, angle: .degrees(t * (mode == .hearing ? 150 : 45))))
+                .blur(radius: compact ? 9 : 16)
+                .opacity((mode == .hearing ? 0.55 : 0.3) + 0.25 * breath)
+                .scaleEffect(mode == .hearing ? 1 + 0.06 * breath : 1)
+                .padding(-2)
+        }
+    }
+}
+
+/// Four bars keeping time.
+private struct Beat: View {
+    var lively: Bool
+    var color: Color
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        TimelineView(.animation(paused: still)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 3) {
+                ForEach(0..<4, id: \.self) { bar in
+                    let wave = abs(sin(t * (lively ? 5.2 : 2.4) + Double(bar) * 1.7)) * (0.6 + 0.4 * abs(sin(t * 1.3 + Double(bar))))
+                    Capsule()
+                        .fill(color)
+                        .frame(width: 3, height: 5 + 15 * wave)
+                }
+            }
+            .frame(width: 21, height: 22)
+        }
+        .accessibilityHidden(true)
     }
 }
 

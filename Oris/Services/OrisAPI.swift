@@ -284,6 +284,17 @@ final class OrisAPI {
         return try await send("POST", "/v1/songs/lyrics", body: Body(title: title, artist: artist, album: album, durationSeconds: duration, target: target))
     }
 
+    /// Whether the server translates lyrics itself (it does when it has a
+    /// language model, the same switch that turns on refine).
+    func translatesSongs() async -> Bool {
+        struct Config: Decodable {
+            struct Features: Decodable { let refine: Bool }
+            let features: Features?
+        }
+        let config: Config? = try? await send("GET", "/v1/config", authorized: false)
+        return config?.features?.refine ?? false
+    }
+
     func redeemPromo(_ code: String) async throws -> APIPromo {
         try await send("POST", "/v1/promo/redeem", body: ["code": code])
     }
