@@ -146,6 +146,7 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $debugDelete) { DeleteAccountView() }
         .fullScreenCover(isPresented: $debugProfile) { ProfileView() }
+        .fullScreenCover(isPresented: $debugSongs) { SongsView() }
         #endif
     }
 
@@ -154,6 +155,7 @@ struct RootView: View {
     @State private var debugPaywall = ProcessInfo.processInfo.arguments.contains("-OrisOpenPaywall")
     @State private var debugDelete = ProcessInfo.processInfo.arguments.contains("-OrisOpenDelete")
     @State private var debugProfile = ProcessInfo.processInfo.arguments.contains("-OrisOpenProfile")
+    @State private var debugSongs = ProcessInfo.processInfo.arguments.contains("-OrisSongLocal")
     #endif
 }
 

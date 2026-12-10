@@ -20,8 +20,8 @@ final class SongsModel {
     private(set) var lines: [APISong.Line] = []
     private(set) var synced = false
     private(set) var counted = 0
-    /// Set when the words still need translating on the iPhone; the view
-    /// runs it, since Apple's translator is handed out through a view.
+    /// Set when a language has to be downloaded first; the view asks, since
+    /// Apple's download sheet is handed out through a view.
     private(set) var localJob: TranslationSession.Configuration?
     /// Why the words are showing untranslated, if they are.
     private(set) var untranslated: String?
@@ -29,6 +29,7 @@ final class SongsModel {
     let ear = SongListener()
 
     private var loading: Task<Void, Never>?
+    private var translating: Task<Void, Never>?
 
     /// The line being sung at `date`, if the lyrics carry timing.
     func currentLine(at date: Date) -> Int? {
@@ -67,6 +68,18 @@ final class SongsModel {
             return
         }
         #endif
+        #if DEBUG
+        // The on-device path end to end, on a made-up song (-OrisSongLocal).
+        if ProcessInfo.processInfo.arguments.contains("-OrisSongLocal") {
+            song = SongInfo(title: "January Light", artist: "The Tides", origin: .heard, position: 0, stamp: .now)
+            let verse = ["I walk alone along the shore", "The wind knows my name", "And the city falls behind", "Like a January light", "That does not want to go out", "Tell me where you are going"]
+            lines = (0..<60).map { .init(at: Double($0 * 4), text: verse[$0 % 6] + ($0 < 30 ? "" : ", once more (\($0))"), translation: nil) }
+            synced = true
+            phase = .lyrics
+            await translateHere(into: language)
+            return
+        }
+        #endif
         await music.start()
         follow(account: account, language: language)
     }
@@ -102,37 +115,48 @@ final class SongsModel {
         load(song, account: account, language: language)
     }
 
-    /// Translates the lines with Apple's on-device models, all in one go.
-    func translateLocally(with session: TranslationSession, into language: Language) async {
-        let wanted = lines.map(\.text)
-        nonisolated(unsafe) let session = session
-        do {
-            // Asks to download the language the first time it is needed.
-            untranslated = "Getting \(language.name) ready on your iPhone"
-            try await session.prepareTranslation()
-            untranslated = "Translating on your iPhone"
-            let answers = try await Self.translate(wanted, with: session)
-            guard wanted == lines.map(\.text) else { return }
-            var done = lines
-            for (index, text) in answers where done.indices.contains(index) { done[index].translation = text }
-            lines = done
-            untranslated = nil
-        } catch {
-            untranslated = "Couldn’t translate this one on the iPhone"
-        }
+    /// The language finished downloading (or the download was turned down).
+    func languageFetched(into language: Language) async {
+        guard let job = localJob, let from = job.source, let to = job.target else { return }
         localJob = nil
+        if await LanguageAvailability().status(from: from, to: to) == .installed {
+            translate(from: from, to: to)
+        } else {
+            untranslated = "\(language.name) needs a one-time download to translate here"
+        }
     }
 
-    /// One batch call, off the main actor: far quicker than line by line.
-    private nonisolated static func translate(_ texts: [String], with session: TranslationSession) async throws -> [Int: String] {
-        let requests = texts.enumerated().compactMap { index, text in
-            text.trimmingCharacters(in: .whitespaces).isEmpty ? nil : TranslationSession.Request(sourceText: text, clientIdentifier: String(index))
+    /// Translates on the iPhone a line at a time, starting with the one
+    /// being sung, so the words turn as you listen. (Apple's all-at-once
+    /// call stalls on a whole song; single lines take a fraction of a second.)
+    private func translate(from: Locale.Language, to: Locale.Language) {
+        translating?.cancel()
+        untranslated = "Translating on your iPhone"
+        let texts = lines.map(\.text)
+        let first = currentLine(at: .now) ?? 0
+        translating = Task {
+            let translator = LineTranslator(from: from, to: to)
+            var known: [String: String] = [:]
+            var missed = 0
+            for index in Array(first..<texts.count) + Array(0..<first) {
+                let text = texts[index].trimmingCharacters(in: .whitespaces)
+                guard !text.isEmpty else { continue }
+                if known[text] == nil {
+                    // A stuck line is dropped rather than holding up the song.
+                    let work = Task { await translator.translate(text) }
+                    let limit = Task { try? await Task.sleep(for: .seconds(6)); work.cancel() }
+                    let answer = await work.value
+                    limit.cancel()
+                    guard !Task.isCancelled else { return }
+                    known[text] = answer
+                    if answer == nil { missed += 1 }
+                    if missed >= 4, known.isEmpty { break }
+                }
+                guard lines.indices.contains(index), lines[index].text == texts[index] else { return }
+                lines[index].translation = known[text]
+            }
+            untranslated = known.isEmpty ? "Couldn’t translate this one on the iPhone" : nil
         }
-        var found: [Int: String] = [:]
-        for response in try await session.translations(from: requests) {
-            if let id = response.clientIdentifier, let index = Int(id) { found[index] = response.targetText }
-        }
-        return found
     }
 
     /// The server sent words without a translation: do it here if Apple can.
@@ -146,8 +170,11 @@ final class SongsModel {
         let to = Locale.Language(identifier: language.id)
         guard from.languageCode != to.languageCode else { return }
         switch await LanguageAvailability().status(from: from, to: to) {
-        case .installed, .supported:
-            untranslated = "Translating on your iPhone"
+        case .installed:
+            translate(from: from, to: to)
+        case .supported:
+            // Apple's own sheet asks to download the language.
+            untranslated = "Getting \(language.name) ready on your iPhone"
             localJob = TranslationSession.Configuration(source: from, target: to)
         default:
             untranslated = "\(language.name) isn’t available for this song yet"
@@ -155,6 +182,7 @@ final class SongsModel {
     }
 
     func stop() {
+        translating?.cancel()
         loading?.cancel()
         ear.cancel()
         music.stop()
@@ -164,6 +192,7 @@ final class SongsModel {
     }
 
     func reset() {
+        translating?.cancel()
         loading?.cancel()
         ear.cancel()
         phase = .idle
@@ -173,6 +202,7 @@ final class SongsModel {
 
     private func load(_ found: SongInfo, account: Account, language: Language) {
         loading?.cancel()
+        translating?.cancel()
         song = found
         lines = []
         localJob = nil
@@ -241,7 +271,8 @@ struct SongsView: View {
         .onChange(of: model.music.song) { model.follow(account: account, language: language) }
         .onChange(of: chosen) { model.retarget(account: account, language: language) }
         .translationTask(model.localJob) { session in
-            await model.translateLocally(with: session, into: language)
+            try? await session.prepareTranslation()
+            await model.languageFetched(into: language)
         }
         .onDisappear { model.stop() }
         .sensoryFeedback(.success, trigger: model.phase) { _, new in new == .lyrics }
@@ -454,5 +485,22 @@ private struct LyricsScroll: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(isOn ? 1 : (isPast ? 0.28 : 0.5))
         .animation(.smooth(duration: 0.35), value: isOn)
+    }
+}
+
+/// Apple's on-device translation for one song, one line at a time.
+private actor LineTranslator {
+    private let from: Locale.Language
+    private let to: Locale.Language
+    private var session: TranslationSession?
+
+    init(from: Locale.Language, to: Locale.Language) {
+        self.from = from
+        self.to = to
+    }
+
+    func translate(_ text: String) async -> String? {
+        if session == nil { session = TranslationSession(installedSource: from, target: to) }
+        return try? await session?.translate(text).targetText
     }
 }
