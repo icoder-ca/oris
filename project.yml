@@ -50,6 +50,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: Oris
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Oris listens to the conversation so it can translate what is said.
+        INFOPLIST_KEY_NSAppleMusicUsageDescription: Oris reads the song playing in Apple Music so it can show its words in your language.
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Oris turns speech into text on your iPhone so it can translate it.
         CODE_SIGN_ENTITLEMENTS: Oris/Resources/Oris.entitlements
         # Where the Oris server lives. Empty = on-device only (no cloud calls).

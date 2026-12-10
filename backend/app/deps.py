@@ -14,6 +14,7 @@ from .auth import AuthError, IdentityProvider, TokenService
 from .config import Settings
 from .engines import EngineRegistry
 from .llm import LLM
+from .lyrics import LyricsProvider, SongBook
 from .metering import Balance, Entitlement, entitlement_status, limit_code, pick_display_entitlement
 from .models import User, iso
 from .ratelimit import RateLimiter
@@ -33,6 +34,8 @@ class AppContext:
     limiters: dict[str, RateLimiter] = field(default_factory=dict)
     apple_server: Optional[AppleServer] = None  # None until the Apple key is configured
     llm: Optional[LLM] = None  # None when LLM=none: refine and clarify are off
+    lyrics: Optional[LyricsProvider] = None  # None when songs are off
+    songs: SongBook = field(default_factory=SongBook)
 
 
 @dataclass(frozen=True)

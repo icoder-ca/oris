@@ -56,6 +56,9 @@ class FakeMonotonic:
         self.t += seconds
 
 
+from app.lyrics import FakeLyrics  # noqa: E402
+
+
 def make_settings(**overrides: Any) -> Settings:
     base: dict[str, Any] = dict(
         env="dev",
@@ -93,6 +96,7 @@ def make_app(clock: FakeClock, mono: FakeMonotonic):
         store: Any = None,
         apple_jwks_fetcher: Optional[Callable] = None,
         llm: Any = None,
+        lyrics: Any = None,
         **overrides: Any,
     ) -> SimpleNamespace:
         if isinstance(llm, str):
@@ -107,6 +111,7 @@ def make_app(clock: FakeClock, mono: FakeMonotonic):
             monotonic=mono,
             watchdog_interval=0.01,
             llm=None if isinstance(llm, str) else llm,  # a string is the LLM setting
+            lyrics=lyrics if lyrics is not None else FakeLyrics(),  # never the network
         )
         client = TestClient(app)
         client.__enter__()

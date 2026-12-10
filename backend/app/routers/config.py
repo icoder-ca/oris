@@ -20,6 +20,8 @@ async def get_config(ctx: AppContext = Depends(get_ctx)) -> dict:
             "trip_seconds": s.trip_seconds,
         },
         "min_app_version": s.min_app_version,
+        # Songs mode: lyrics with a line-for-line translation
+        "songs": s.songs_enabled and ctx.lyrics is not None,
         # v1.1: `available` = what `start.engine` may name on this server
         "engines": {"default": ctx.engines.default, "available": ctx.engines.available()},
         # v1.1: true only when a language model / a capable engine is configured

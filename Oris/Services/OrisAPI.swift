@@ -103,6 +103,23 @@ nonisolated struct APIPromo: Codable, Sendable {
     let usage: APIUsage
 }
 
+/// A song's lyrics, line by line, with each line translated.
+nonisolated struct APISong: Codable, Sendable {
+    nonisolated struct Line: Codable, Sendable, Hashable {
+        /// Seconds into the song; nil when the lyrics carry no timing.
+        var at: Double?
+        let text: String
+        var translation: String?
+    }
+
+    let found: Bool
+    let synced: Bool
+    var sourceLanguage: String?
+    let lines: [Line]
+    let chargedSeconds: Int
+    let usage: APIUsage
+}
+
 nonisolated struct APIClarify: Codable, Sendable {
     let text: String
     var note: String?
@@ -258,6 +275,13 @@ final class OrisAPI {
 
     func claimReferral(_ code: String) async throws -> APIClaim {
         try await send("POST", "/v1/referrals/claim", body: ["code": code])
+    }
+
+    func songLyrics(title: String, artist: String, album: String?, duration: Double?, target: String) async throws -> APISong {
+        struct Body: Encodable {
+            let title: String, artist: String, album: String?, durationSeconds: Double?, target: String
+        }
+        return try await send("POST", "/v1/songs/lyrics", body: Body(title: title, artist: artist, album: album, durationSeconds: duration, target: target))
     }
 
     func redeemPromo(_ code: String) async throws -> APIPromo {

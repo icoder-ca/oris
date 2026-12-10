@@ -14,7 +14,7 @@ enum CloudConsent {
     static var allowsStart: Bool { isGiven || OrisModel.current == .device }
 }
 
-/// Says plainly what leaves the iPhone and who receives it, and takes an
+/// Says plainly what leaves the iPhone and where it goes, and takes an
 /// answer: allow it, or keep everything on the iPhone.
 struct CloudConsentSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -33,7 +33,7 @@ struct CloudConsentSheet: View {
                 .foregroundStyle(OrisTheme.ink)
                 .padding(.top, 14)
 
-            Text("To translate live, the audio of your conversation is sent to the Oris server and to Soniox, the speech AI that transcribes and translates it. If you ask Oris to explain a line, that text goes to Anthropic’s Claude.")
+            Text("To translate live, the audio of your conversation is sent to the Oris server and to the speech AI service that transcribes and translates it for us. If you ask Oris to explain a line, its text goes to our language AI service.")
                 .font(.orisLabel(.body, weight: .regular))
                 .foregroundStyle(OrisTheme.graphite)
                 .fixedSize(horizontal: false, vertical: true)

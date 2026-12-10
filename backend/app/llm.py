@@ -122,6 +122,12 @@ class MockLLM:
                 {"text": f"{request.get('translation', '')} [{action}]", "note": MOCK_NOTES.get(action, "Mock.")},
                 ensure_ascii=False,
             )
+        if "lyrics" in request:
+            target = request.get("target", "")
+            return json.dumps(
+                {"language": "und", "translations": [f"{line} [{target}]" for line in request["lyrics"]]},
+                ensure_ascii=False,
+            )
         turn = request.get("turn") or {}
         return json.dumps(
             {

@@ -93,7 +93,8 @@ def test_config_is_public_and_complete(env):
         "available": [{"id": "mock", "label": "Mock (dev)", "requires_paid": False}],
     }
     assert body["features"] == {"refine": False, "clarify": False, "auto_target": True}
-    assert set(body) == {"languages", "limits", "min_app_version", "engines", "features"}
+    assert body["songs"] is True
+    assert set(body) == {"languages", "limits", "min_app_version", "engines", "features", "songs"}
 
 
 def test_healthz(env):

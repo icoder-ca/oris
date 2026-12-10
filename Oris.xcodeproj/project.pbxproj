@@ -38,8 +38,10 @@
 		81925F546B2037E35853C91A /* MicDock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 732DB168309E75DBB36DFEA0 /* MicDock.swift */; };
 		8217A491D41B15EC73824C83 /* CaptionActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF9D23AA75AFCAC618476AC /* CaptionActivity.swift */; };
 		84CEAEF7EA5B5229E0DCE0BD /* LiveInterpreterEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0A83047E85CD3B2426D629 /* LiveInterpreterEngine.swift */; };
+		8FA672BAED310BFA6E35CA5A /* SongsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE550FB4D71CEAA4C5C22E87 /* SongsView.swift */; };
 		929E087056F1831FAEB8DAB6 /* PlansStory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87E16144AEBA47250F3D9248 /* PlansStory.swift */; };
 		975849B5E80EDD1E7C1C4CD4 /* LanguagePickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF8156AB3BEA9B017EA4F834 /* LanguagePickerSheet.swift */; };
+		9DE3F3DB328F2C30E0B166EC /* SongSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48A9280A815F56BFAA8D4BAD /* SongSource.swift */; };
 		9E459EBB5C32461492AE1377 /* Sticker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BD7CA5F08A36EEC1C2C8008 /* Sticker.swift */; };
 		A8C2CD10C1DD9104648D587D /* AudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAAFB51943E7E53D76B3CC06 /* AudioCapture.swift */; };
 		A9AE5FD812C29BE8E9CC097C /* PlanTiers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F199C5A5DBF483F228617A5 /* PlanTiers.swift */; };
@@ -102,6 +104,7 @@
 		369C223D9ED01FA2042F58C2 /* CloudConsent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudConsent.swift; sourceTree = "<group>"; };
 		370E9D37EA138D3A7758F5E6 /* SignInGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInGate.swift; sourceTree = "<group>"; };
 		462830D64E5CE472FD7C9D1A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		48A9280A815F56BFAA8D4BAD /* SongSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongSource.swift; sourceTree = "<group>"; };
 		5495B8386FFDEF3CAC8580AD /* RenderCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderCache.swift; sourceTree = "<group>"; };
 		5BD7CA5F08A36EEC1C2C8008 /* Sticker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sticker.swift; sourceTree = "<group>"; };
 		5FE7B2A8113D518FF22CF574 /* OrisLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrisLinks.swift; sourceTree = "<group>"; };
@@ -131,6 +134,7 @@
 		E7797AC27D592D8F3FAAF509 /* OrisAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrisAPI.swift; sourceTree = "<group>"; };
 		E8FCE303CACC901158E4DA30 /* Probe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Probe.swift; sourceTree = "<group>"; };
 		EE448B7477BBFAF882ADBA75 /* OrisApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrisApp.swift; sourceTree = "<group>"; };
+		EE550FB4D71CEAA4C5C22E87 /* SongsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongsView.swift; sourceTree = "<group>"; };
 		F05AD54E883666BA5934AED1 /* Stores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stores.swift; sourceTree = "<group>"; };
 		F188DBAAEDAB447B559BFBF0 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F35619026F80C1ED6440272C /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
@@ -145,6 +149,14 @@
 				C02C48486AF0D61E8EDBB7F9 /* CaptionAttributes.swift */,
 			);
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		1A3A1170657AF740056A9E54 /* Songs */ = {
+			isa = PBXGroup;
+			children = (
+				EE550FB4D71CEAA4C5C22E87 /* SongsView.swift */,
+			);
+			path = Songs;
 			sourceTree = "<group>";
 		};
 		29A9FC5CB7C66ADCCF14413E /* App */ = {
@@ -208,6 +220,7 @@
 				C0A034AA0ECCC9E4FB9ECD44 /* Profile */,
 				801A3435ADE2A3668A271A56 /* Search */,
 				3F4CD667E228967853E68EDF /* Sessions */,
+				1A3A1170657AF740056A9E54 /* Songs */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -282,6 +295,7 @@
 				2ABB065731674CE6AA03D18E /* Phrasebook.swift */,
 				E8FCE303CACC901158E4DA30 /* Probe.swift */,
 				87C569878C4485234F5BB201 /* SessionNamer.swift */,
+				48A9280A815F56BFAA8D4BAD /* SongSource.swift */,
 				F05AD54E883666BA5934AED1 /* Stores.swift */,
 				001B22A5B01286E72E059AF5 /* Subscriptions.swift */,
 			);
@@ -460,6 +474,8 @@
 				DAD8B7AE2B55187F72A9D0DB /* SessionNamer.swift in Sources */,
 				D4921510156BB4FD6FB03D6C /* SessionsView.swift in Sources */,
 				4D4EA1B2C838737BF858BBC7 /* SignInGate.swift in Sources */,
+				9DE3F3DB328F2C30E0B166EC /* SongSource.swift in Sources */,
+				8FA672BAED310BFA6E35CA5A /* SongsView.swift in Sources */,
 				9E459EBB5C32461492AE1377 /* Sticker.swift in Sources */,
 				C45DFEA0468A122DE4BF76D1 /* Stores.swift in Sources */,
 				466DD6EAA1D20A1C5CEC6311 /* Subscriptions.swift in Sources */,
@@ -491,6 +507,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Oris/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Oris;
+				INFOPLIST_KEY_NSAppleMusicUsageDescription = "Oris reads the song playing in Apple Music so it can show its words in your language.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Oris listens to the conversation so it can translate what is said.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Oris turns speech into text on your iPhone so it can translate it.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -607,6 +624,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Oris/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Oris;
+				INFOPLIST_KEY_NSAppleMusicUsageDescription = "Oris reads the song playing in Apple Music so it can show its words in your language.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Oris listens to the conversation so it can translate what is said.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Oris turns speech into text on your iPhone so it can translate it.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

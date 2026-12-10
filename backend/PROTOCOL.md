@@ -169,6 +169,18 @@ one redemption per code per account and per install. Errors: 404
 `invalid_code`, 403 `code_expired`, 403 `code_used_up`, 409 `already_redeemed`,
 403 `sign_in_required`.
 
+`POST /v1/songs/lyrics` `{title, artist, album?, duration_seconds?, target}` →
+`{found, synced, title, artist, source_language, lines: [{at, text,
+translation}], charged_seconds, usage}`. `at` is seconds from the start of the
+song (null when the lyrics are not time-synced); `translation` is null when the
+song is already in `target` or the translation failed. A translated song costs
+`min(duration_seconds or 240, 600)` seconds, once per account per song per
+target per UTC day (`charged_seconds` is 0 on a repeat). An unknown song is
+`found: false`, empty `lines`, nothing charged. Signed-in people only. Errors:
+404 `songs_disabled`, 403 `sign_in_required`, 402 `welcome_used` |
+`daily_limit` | `plan_limit` when there is no time left, 429 `rate_limited`.
+`GET /v1/config` has `songs: bool` (true when this endpoint is on).
+
 `POST /v1/feedback` `{message, email?, context?}` → 204. Max 4000 chars,
 rate limited to 5 a day per user.
 

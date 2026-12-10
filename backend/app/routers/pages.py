@@ -89,9 +89,9 @@ async def privacy(ctx: AppContext = Depends(get_ctx)) -> HTMLResponse:
 
 <h2>Who receives it</h2>
 <table>
-<tr><th>Company</th><th>What they receive</th></tr>
-<tr><td>Soniox</td><td>Conversation audio, to transcribe and translate it in real time.</td></tr>
-<tr><td>Anthropic</td><td>The text of recent lines, to polish a translation or when you ask Oris to explain a line.</td></tr>
+<tr><th>Who</th><th>What they receive</th></tr>
+<tr><td>Our speech AI provider</td><td>Conversation audio, to transcribe and translate it in real time.</td></tr>
+<tr><td>Our language AI provider</td><td>The text of recent lines, to polish a translation or when you ask Oris to explain a line.</td></tr>
 <tr><td>Apple</td><td>Sign in, purchases and the device check. On-device mode uses Apple’s speech and translation on your iPhone.</td></tr>
 <tr><td>Supabase and Fly.io</td><td>They host the Oris database and server.</td></tr>
 </table>

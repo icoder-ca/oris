@@ -113,6 +113,12 @@ class Settings(BaseSettings):
     rate_referral_per_minute: int = 10
     rate_promo_per_minute: int = 6
 
+    # ---- songs (lyrics with a line-for-line translation)
+    songs_enabled: bool = True
+    lyrics_provider: Literal["lrclib", "none"] = "lrclib"
+    rate_songs_per_minute: int = 20
+    songs_timeout_seconds: float = 45.0
+
     # ------------------------------------------------------------------ derived
 
     @property

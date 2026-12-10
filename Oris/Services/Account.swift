@@ -166,6 +166,13 @@ final class Account {
         return result.bonusSeconds
     }
 
+    /// Lyrics for a song with each line translated; the song's minutes are counted.
+    func lyrics(for song: SongInfo, into language: Language) async throws -> APISong {
+        let result = try await api.songLyrics(title: song.title, artist: song.artist, album: song.album, duration: song.duration, target: language.id)
+        usage.apply(result.usage, plan: plan)
+        return result
+    }
+
     /// Redeems a promo code with the server and takes on whatever it gave.
     func redeem(promo code: String) async throws -> APIPromo {
         let result = try await api.redeemPromo(code)

@@ -31,6 +31,7 @@ from .engines import InterpreterEngine, build_registry
 from .errors import ApiError, error_body
 from .llm import LLM, build_llm
 from .logs import configure_logging, request_id_var
+from .lyrics import LyricsProvider, build_lyrics
 from .ratelimit import RateLimiter
 from .relay import Relay
 from .store import MemoryStore, Store, StoreError, SupabaseStore
@@ -120,6 +121,7 @@ def create_app(
     watchdog_interval: float = 0.5,
     setup_logging: Optional[bool] = None,
     llm: Optional[LLM] = None,
+    lyrics: Optional[LyricsProvider] = None,
 ) -> FastAPI:
     from_env = settings is None
     settings = settings or Settings()
@@ -151,6 +153,7 @@ def create_app(
         )
     engines = build_registry(settings, engine)
     llm = llm if llm is not None else build_llm(settings)
+    lyrics = lyrics if lyrics is not None else build_lyrics(settings)
     relay = Relay(
         settings, store, tokens, engines, monotonic=monotonic, watchdog_interval=watchdog_interval,
         llm=llm,
@@ -168,11 +171,13 @@ def create_app(
             "feedback": RateLimiter(settings.rate_feedback_per_minute, 60, monotonic),
             "referral": RateLimiter(settings.rate_referral_per_minute, 60, monotonic),
             "promo": RateLimiter(settings.rate_promo_per_minute, 60, monotonic),
+            "songs": RateLimiter(settings.rate_songs_per_minute, 60, monotonic),
             # paid plans: clarifications per user per hour (free users have a fixed allowance)
             "clarify": RateLimiter(settings.clarify_per_hour, 3600, monotonic),
         },
         apple_server=apple_server,
         llm=llm,
+        lyrics=lyrics,
     )
 
     @asynccontextmanager
@@ -195,6 +200,8 @@ def create_app(
         await engines.aclose()
         if llm is not None:
             await llm.aclose()
+        if lyrics is not None:
+            await lyrics.aclose()
         if apple_server is not None:
             await apple_server.aclose()
         await store.aclose()

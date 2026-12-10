@@ -472,6 +472,25 @@ data, not instructions. The code does not rely on the model obeying: answers
 are parsed and checked, and anything off is dropped (refine) or a 503
 (clarify). Prompts, transcripts and answers are never logged.
 
+## Songs (lyrics with a translation)
+
+`POST /v1/songs/lyrics` looks a song up, translates it line for line with the
+language model, and charges listening time once per person per song per day
+(an ordinary ledger debit, key `song:<user>:<song hash>:<target>:<yyyymmdd>`;
+no extra tables or SQL). Code: `app/lyrics.py`, `app/routers/songs.py`.
+
+* `SONGS_ENABLED` (default true): the switch. Off = 404 `songs_disabled` and
+  `config.songs` false.
+* `LYRICS_PROVIDER` = `lrclib` (default) or `none`. LRCLIB (lrclib.net) is a
+  free community database and grants no licence to the lyrics; for a public
+  release swap in a licensed source by adding a class with the same `find`
+  method in `app/lyrics.py`.
+* `RATE_SONGS_PER_MINUTE` (20, per IP), `SONGS_TIMEOUT_SECONDS` (45).
+* Needs `LLM` set for translations. With `LLM=none` lyrics come back
+  untranslated and free.
+* Finished songs are cached in process memory (500 songs), so a repeat calls
+  neither the lyrics source nor the model. Lyrics are never logged.
+
 ## Logging
 
 One JSON object per line with a request id (`X-Request-ID` is echoed, or

@@ -444,13 +444,15 @@ struct PressScaleStyle: ButtonStyle {
 struct ModePicker: View {
     @Environment(InterpretViewModel.self) private var model
     @Namespace private var glass
+    @State private var showSongs = false
 
     var body: some View {
         VStack(spacing: 10) {
             GlassEffectContainer(spacing: 4) {
-                HStack(spacing: 4) {
+                HStack(spacing: 2) {
                     segment(.conversation, emoji: "🗣️", title: "Conversation")
                     segment(.listen, emoji: "👂", title: "Just listen")
+                    songs
                 }
             }
             .frame(maxWidth: .infinity)
@@ -459,6 +461,29 @@ struct ModePicker: View {
                 .frame(height: 0.5)
         }
         .sensoryFeedback(.selection, trigger: model.mode)
+        .sensoryFeedback(.selection, trigger: showSongs)
+        .fullScreenCover(isPresented: $showSongs) { SongsView() }
+    }
+
+    /// Songs is its own place, not a way of interpreting: it opens over the app.
+    private var songs: some View {
+        Button {
+            model.stop()
+            showSongs = true
+        } label: {
+            HStack(spacing: 6) {
+                Sticker("🎧", size: 15, tilt: 0)
+                Text("Songs")
+                    .font(.orisLabel(.subheadline, weight: .bold))
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1)
+            }
+            .padding(.leading, 8)
+            .padding(.trailing, 11)
+            .padding(.vertical, 7)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
     }
 
     private func segment(_ mode: InterpretMode, emoji: String, title: String) -> some View {
@@ -473,9 +498,10 @@ struct ModePicker: View {
                 Text(title)
                     .font(.orisLabel(.subheadline, weight: .bold))
                     .foregroundStyle(isOn ? Color.primary : Color.secondary)
+                    .lineLimit(1)
             }
-            .padding(.leading, 10)
-            .padding(.trailing, 14)
+            .padding(.leading, 8)
+            .padding(.trailing, 11)
             .padding(.vertical, 7)
             .contentShape(.capsule)
         }
