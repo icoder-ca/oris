@@ -147,6 +147,7 @@ final class Account {
         try await api.deleteAccount(reason: reason, comment: comment)
         sessions.removeAll()
         UserDefaults.standard.removeObject(forKey: Vocabulary.key)
+        CloudConsent.forget()
         UserDefaults.standard.removeObject(forKey: Self.lastUserKey)
         user = nil
         referral = nil

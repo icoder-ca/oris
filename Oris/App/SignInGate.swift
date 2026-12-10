@@ -15,6 +15,7 @@ struct SignInGate: ViewModifier {
                 TapGate(isOn: account.needsSignIn && !router.askingSignIn) { router.askingSignIn = true }
             }
             .sheet(isPresented: $router.askingSignIn) { SignInSheet() }
+            .sheet(isPresented: $router.askingConsent) { CloudConsentSheet() }
             .onChange(of: account.needsSignIn) { _, needed in
                 if !needed { router.askingSignIn = false }
             }

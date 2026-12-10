@@ -51,8 +51,16 @@ struct OrisApp: App {
         )
         // Taps that don't come from a finger (VoiceOver, Voice Control) reach the mic too.
         interpreter.mayStart = {
-            if account.needsSignIn { router.askingSignIn = true }
-            return !account.needsSignIn
+            if account.needsSignIn {
+                router.askingSignIn = true
+                return false
+            }
+            // Audio leaves the iPhone only after a plain yes.
+            if api.isConfigured, !CloudConsent.allowsStart {
+                router.askingConsent = true
+                return false
+            }
+            return true
         }
         _interpreter = State(initialValue: interpreter)
     }
@@ -96,6 +104,8 @@ final class AppRouter {
     var pickingModel = false
     /// The sign-in sheet is up: someone without an account tapped something.
     var askingSignIn = false
+    /// The mic was tapped before agreeing to send audio to Oris cloud.
+    var askingConsent = false
 }
 
 struct RootView: View {
