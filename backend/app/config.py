@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     clarify_per_hour: int = 60
     clarify_timeout_seconds: float = 12.0
 
+    # ---- Public pages (/privacy, /support, /terms)
+    legal_name: str = "Oris"
+    support_email: Optional[str] = None
+
     # ---- Apple
     apple_bundle_id: str = "com.xectalabs.oris"
     appstore_env: Literal["xcode", "sandbox", "production"] = "xcode"
