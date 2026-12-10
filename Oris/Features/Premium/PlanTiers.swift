@@ -23,11 +23,12 @@ enum PlanTier: String {
         }
     }
 
-    var symbol: String {
+    /// The small sticker on the plan's badge.
+    var emoji: String {
         switch self {
-        case .diamond: "crown.fill"
-        case .gold: "flame.fill"
-        case .silver: "airplane"
+        case .diamond: "🌟"
+        case .gold: "🔥"
+        case .silver: "✈️"
         }
     }
 
@@ -119,14 +120,8 @@ struct TierBadge: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if tier == .diamond {
-                // The top plan wears a small crown sticker, not a glyph.
-                Sticker("👑", size: 10, tilt: 0)
-                    .frame(width: 12, height: 10)
-            } else {
-                Image(systemName: tier.symbol)
-                    .font(.system(size: 7.5, weight: .heavy))
-            }
+            Sticker(tier.emoji, size: 10, tilt: 0)
+                .frame(width: 12, height: 10)
             Text(tier.hype)
                 .font(.oris(9, weight: .bold, relativeTo: .caption2))
                 .tracking(0.5)
