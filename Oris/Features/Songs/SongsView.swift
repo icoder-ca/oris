@@ -102,23 +102,37 @@ final class SongsModel {
         load(song, account: account, language: language)
     }
 
-    /// Translates the lines with Apple's on-device models.
-    func translateLocally(with session: TranslationSession) async {
-        let wanted = lines
+    /// Translates the lines with Apple's on-device models, all in one go.
+    func translateLocally(with session: TranslationSession, into language: Language) async {
+        let wanted = lines.map(\.text)
+        nonisolated(unsafe) let session = session
         do {
-            var done = wanted
-            for index in wanted.indices where !wanted[index].text.trimmingCharacters(in: .whitespaces).isEmpty {
-                done[index].translation = try await session.translate(wanted[index].text).targetText
-                // Show them as they come, a few at a time.
-                if index % 6 == 5, wanted.map(\.text) == lines.map(\.text) { lines = done }
-            }
-            guard wanted.map(\.text) == lines.map(\.text) else { return }
+            // Asks to download the language the first time it is needed.
+            untranslated = "Getting \(language.name) ready on your iPhone"
+            try await session.prepareTranslation()
+            untranslated = "Translating on your iPhone"
+            let answers = try await Self.translate(wanted, with: session)
+            guard wanted == lines.map(\.text) else { return }
+            var done = lines
+            for (index, text) in answers where done.indices.contains(index) { done[index].translation = text }
             lines = done
             untranslated = nil
         } catch {
             untranslated = "Couldn’t translate this one on the iPhone"
         }
         localJob = nil
+    }
+
+    /// One batch call, off the main actor: far quicker than line by line.
+    private nonisolated static func translate(_ texts: [String], with session: TranslationSession) async throws -> [Int: String] {
+        let requests = texts.enumerated().compactMap { index, text in
+            text.trimmingCharacters(in: .whitespaces).isEmpty ? nil : TranslationSession.Request(sourceText: text, clientIdentifier: String(index))
+        }
+        var found: [Int: String] = [:]
+        for response in try await session.translations(from: requests) {
+            if let id = response.clientIdentifier, let index = Int(id) { found[index] = response.targetText }
+        }
+        return found
     }
 
     /// The server sent words without a translation: do it here if Apple can.
@@ -227,7 +241,7 @@ struct SongsView: View {
         .onChange(of: model.music.song) { model.follow(account: account, language: language) }
         .onChange(of: chosen) { model.retarget(account: account, language: language) }
         .translationTask(model.localJob) { session in
-            await model.translateLocally(with: session)
+            await model.translateLocally(with: session, into: language)
         }
         .onDisappear { model.stop() }
         .sensoryFeedback(.success, trigger: model.phase) { _, new in new == .lyrics }
