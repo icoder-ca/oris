@@ -86,6 +86,15 @@ class RotateResult:
 
 
 @dataclass(frozen=True)
+class PromoResult:
+    status: str  # ok | invalid_code | expired | used_up | already_redeemed
+    bonus_seconds: int = 0
+    plan: Optional[str] = None
+    plan_days: Optional[int] = None
+    plan_expires_at: Optional[datetime] = None
+
+
+@dataclass(frozen=True)
 class DebitResult:
     debited: int
     replayed: bool

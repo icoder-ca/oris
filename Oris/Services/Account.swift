@@ -165,6 +165,14 @@ final class Account {
         return result.bonusSeconds
     }
 
+    /// Redeems a promo code with the server and takes on whatever it gave.
+    func redeem(promo code: String) async throws -> APIPromo {
+        let result = try await api.redeemPromo(code)
+        plan = result.currentPlan
+        usage.apply(result.usage, plan: result.currentPlan)
+        return result
+    }
+
     func sendFeedback(_ message: String, email: String?, context: String) async throws {
         try await api.sendFeedback(message, email: email, context: context)
     }

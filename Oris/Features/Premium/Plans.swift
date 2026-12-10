@@ -119,7 +119,15 @@ struct PlansView: View {
                             .onScrollVisibilityChange(threshold: 0.35) { visible in
                                 if visible { plansSeen = true }
                             }
-                        PromoCodeField(typing: $typingCode)
+                        PromoCodeField(typing: $typingCode) { gift in
+                            if let plan = gift.plan {
+                                // A code that gives a plan gets the same welcome as buying it.
+                                welcome = Welcome(id: plan)
+                            } else {
+                                let minutes = gift.bonusSeconds / 60
+                                notice = Notice(title: "\(minutes) \(minutes == 1 ? "minute" : "minutes") added", message: "They’re yours to keep. Oris spends them after your other minutes.")
+                            }
+                        }
                             .frame(maxWidth: .infinity)
                             .padding(.top, 2)
                     }
@@ -442,14 +450,17 @@ struct PlansView: View {
 
 // MARK: - Promo code
 
-/// A promo code, typed here and handed to the App Store with the code
-/// already filled in. Apple checks it and applies the offer; the purchase
-/// comes back to the app like any other.
+/// A promo code, checked by our own server. A code gives what its row in
+/// the database says: bonus minutes, a plan for some days, or both.
 private struct PromoCodeField: View {
-    @Environment(\.openURL) private var openURL
+    @Environment(Account.self) private var account
     @Binding var typing: Bool
+    var redeemed: (APIPromo) -> Void
     @State private var code = ""
-    @State private var fallback = false
+    @State private var busy = false
+    /// Why the last code didn't work, in the server's words.
+    @State private var problem: String?
+    @State private var shakes = 0
     @FocusState private var focused: Bool
 
     /// Codes are capital letters and digits; anything else typed is dropped.
@@ -463,6 +474,19 @@ private struct PromoCodeField: View {
     @State private var open = false
 
     var body: some View {
+        VStack(spacing: 6) {
+            field
+            if let problem {
+                Text(problem)
+                    .font(.orisLabel(.caption, weight: .medium))
+                    .foregroundStyle(Color(red: 0.86, green: 0.24, blue: 0.27))
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .animation(.smooth(duration: 0.25), value: problem)
+    }
+
+    private var field: some View {
         HStack(spacing: 8) {
             Image(systemName: "ticket")
                 .font(.system(size: 12, weight: .medium))
@@ -483,14 +507,18 @@ private struct PromoCodeField: View {
 
                 if !cleaned.isEmpty {
                     Button(action: apply) {
-                        Text("Apply")
-                            .font(.orisLabel(.caption, weight: .bold))
-                            .foregroundStyle(OrisTheme.onInk)
-                            .padding(.horizontal, 12)
-                            .frame(height: 26)
-                            .background(OrisTheme.ink, in: .capsule)
+                        ZStack {
+                            Text("Apply").opacity(busy ? 0 : 1)
+                            if busy { ProgressView().controlSize(.mini).tint(OrisTheme.onInk) }
+                        }
+                        .font(.orisLabel(.caption, weight: .bold))
+                        .foregroundStyle(OrisTheme.onInk)
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background(OrisTheme.ink, in: .capsule)
                     }
                     .buttonStyle(PressScaleStyle())
+                    .disabled(busy)
                     .transition(.scale(scale: 0.7).combined(with: .opacity))
                 }
             } else {
@@ -533,18 +561,42 @@ private struct PromoCodeField: View {
         }
         .animation(.spring(duration: 0.35, bounce: 0.3), value: cleaned.isEmpty)
         .sensoryFeedback(.selection, trigger: open)
-        // If the App Store link can't open, Apple's own sheet takes the code.
-        .offerCodeRedemption(isPresented: $fallback) { _ in }
+        .sensoryFeedback(.error, trigger: shakes)
+        .modifier(Shake(shakes: CGFloat(shakes)))
+        .animation(.linear(duration: 0.35), value: shakes)
+        .onChange(of: code) { problem = nil }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(open ? [] : .isButton)
     }
 
     private func apply() {
-        guard !cleaned.isEmpty else { return }
-        focused = false
-        openURL(OrisLinks.redeem(cleaned)) { opened in
-            if opened { code = "" } else { fallback = true }
+        guard !cleaned.isEmpty, !busy else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let gift = try await account.redeem(promo: cleaned)
+                focused = false
+                code = ""
+                redeemed(gift)
+            } catch {
+                problem = (error as? APIFailure)?.message ?? "Couldn’t check that code. Try again."
+                shakes += 1
+            }
         }
+    }
+}
+
+/// A quick side-to-side shake for a refused entry.
+private struct Shake: GeometryEffect {
+    var shakes: CGFloat
+    var animatableData: CGFloat {
+        get { shakes }
+        set { shakes = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 6 * sin(shakes * .pi * 4), y: 0))
     }
 }
 

@@ -13,6 +13,7 @@ from ..metering import Balance, Entitlement
 from ..models import (
     DebitResult,
     NotificationMeta,
+    PromoResult,
     ReferralSummary,
     RotateResult,
     TransactionUpdate,
@@ -37,6 +38,13 @@ CLAIM_INVALID_CODE = "invalid_code"
 CLAIM_OWN_CODE = "own_code"
 CLAIM_ALREADY = "already_claimed"
 CLAIM_WINDOW_CLOSED = "window_closed"
+
+# redeem_promo statuses
+PROMO_OK = "ok"
+PROMO_INVALID = "invalid_code"
+PROMO_EXPIRED = "expired"
+PROMO_USED_UP = "used_up"
+PROMO_ALREADY = "already_redeemed"
 
 # upsert_session statuses
 SESSION_OK = "ok"
@@ -155,6 +163,11 @@ class Store(Protocol):
     async def referral_summary(self, user_id: str, install_hash: str) -> ReferralSummary: ...
 
     async def claim_referral(self, user_id: str, install_hash: str, code: str) -> str: ...
+
+    # ---- promo codes (rows added by hand)
+    async def redeem_promo(self, user_id: str, install_hash: str, code: str) -> PromoResult:
+        """Atomically redeem a code: once per user and per install, within the
+        code's own limits. Grants its bonus seconds and/or its plan for its days."""
 
     # ---- feedback
     async def add_feedback(

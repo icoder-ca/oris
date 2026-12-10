@@ -161,6 +161,14 @@ turns: [{id, speaker, from, to, source, translation}]}`. Max 2000 turns,
 get 1800 bonus seconds. One claim per user and per install, never your own
 code, only within 14 days of the account's first use.
 
+`POST /v1/promo/redeem` `{code}` → `{bonus_seconds, plan, plan_days,
+plan_expires_at, current_plan, usage}`. Codes are rows added by hand to
+`promo_codes` (see `migrations/004_promo_codes.sql`): each gives bonus seconds,
+a plan for a number of days with no purchase, or both. Signed-in people only;
+one redemption per code per account and per install. Errors: 404
+`invalid_code`, 403 `code_expired`, 403 `code_used_up`, 409 `already_redeemed`,
+403 `sign_in_required`.
+
 `POST /v1/feedback` `{message, email?, context?}` → 204. Max 4000 chars,
 rate limited to 5 a day per user.
 

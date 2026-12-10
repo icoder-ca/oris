@@ -119,8 +119,14 @@ struct TierBadge: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: tier.symbol)
-                .font(.system(size: 7.5, weight: .heavy))
+            if tier == .diamond {
+                // The top plan wears a small crown sticker, not a glyph.
+                Sticker("👑", size: 10, tilt: 0)
+                    .frame(width: 12, height: 10)
+            } else {
+                Image(systemName: tier.symbol)
+                    .font(.system(size: 7.5, weight: .heavy))
+            }
             Text(tier.hype)
                 .font(.oris(9, weight: .bold, relativeTo: .caption2))
                 .tracking(0.5)

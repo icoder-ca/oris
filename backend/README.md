@@ -111,6 +111,7 @@ createdb oris_test
 psql -d oris_test -f migrations/001_init.sql
 psql -d oris_test -f migrations/002_v1_1.sql
 psql -d oris_test -f migrations/003_free_minutes.sql
+psql -d oris_test -f migrations/004_promo_codes.sql
 ORIS_TEST_PG_DSN=postgresql://localhost/oris_test scripts/test.sh tests/test_store_contract.py
 ORIS_PARITY_SEEDS=60 ORIS_TEST_PG_DSN=... scripts/test.sh tests/test_store_contract.py -k random
 ```

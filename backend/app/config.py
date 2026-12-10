@@ -107,6 +107,7 @@ class Settings(BaseSettings):
     rate_auth_per_minute: int = 30
     rate_feedback_per_minute: int = 10
     rate_referral_per_minute: int = 10
+    rate_promo_per_minute: int = 6
 
     # ------------------------------------------------------------------ derived
 

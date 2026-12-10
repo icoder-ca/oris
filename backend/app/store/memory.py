@@ -32,6 +32,7 @@ from ..metering import (
 from ..models import (
     DebitResult,
     NotificationMeta,
+    PromoResult,
     ReferralSummary,
     RotateResult,
     StoreConfig,
@@ -47,6 +48,11 @@ from .base import (
     CLAIM_OWN_CODE,
     CLAIM_WINDOW_CLOSED,
     MAX_SESSIONS_LISTED,
+    PROMO_ALREADY,
+    PROMO_EXPIRED,
+    PROMO_INVALID,
+    PROMO_OK,
+    PROMO_USED_UP,
     SESSION_FORBIDDEN,
     SESSION_OK,
     TX_APPLIED,
@@ -70,6 +76,8 @@ class MemoryStore:
         self.refresh_tokens: dict[str, dict[str, Any]] = {}
         self.ledger: list[LedgerRow] = []
         self.entitlements: dict[str, Entitlement] = {}
+        self.promo_codes: dict[str, dict[str, Any]] = {}
+        self.promo_redemptions: list[dict[str, Any]] = []
         self.notifications: dict[str, dict[str, Any]] = {}
         self.sessions: dict[str, dict[str, Any]] = {}
         self.referral_claims: list[dict[str, Any]] = []
@@ -202,6 +210,9 @@ class MemoryStore:
             k: v for k, v in self.refresh_tokens.items() if v["user_id"] != user_id
         }
         self.feedback = [f for f in self.feedback if f["user_id"] != user_id]
+        for used in self.promo_redemptions:
+            if used["user_id"] == user_id:
+                used["user_id"] = None
         self.ledger = [replace(r, user_id=None) if r.user_id == user_id else r for r in self.ledger]
         for key, ent in list(self.entitlements.items()):
             if ent.user_id == user_id:
@@ -601,6 +612,56 @@ class MemoryStore:
         self._grant(user_id, install_hash, bonus, f"referral:{claim_id}:claimer", "referral")
         self._grant(referrer.id, None, bonus, f"referral:{claim_id}:referrer", "referral")
         return CLAIM_OK
+
+    # --------------------------------------------------------------- promo codes
+
+    def add_promo_code(
+        self,
+        code: str,
+        *,
+        bonus_seconds: int = 0,
+        plan: Optional[str] = None,
+        plan_days: Optional[int] = None,
+        max_redemptions: Optional[int] = None,
+        expires_at: Optional[datetime] = None,
+        active: bool = True,
+    ) -> None:
+        """What adding a row to promo_codes by hand does in the real database."""
+        self.promo_codes[code.upper()] = dict(
+            bonus_seconds=bonus_seconds, plan=plan, plan_days=plan_days,
+            max_redemptions=max_redemptions, expires_at=expires_at, active=active,
+        )
+
+    async def redeem_promo(self, user_id: str, install_hash: str, code: str) -> PromoResult:
+        if user_id not in self.users:
+            raise StoreError("user_not_found")
+        now = self.now()
+        wanted = "".join(ch for ch in code.upper() if ch.isascii() and ch.isalnum())
+        promo = self.promo_codes.get(wanted)
+        if promo is None or not promo["active"]:
+            return PromoResult(PROMO_INVALID)
+        if promo["expires_at"] is not None and now >= promo["expires_at"]:
+            return PromoResult(PROMO_EXPIRED)
+        mine = [r for r in self.promo_redemptions if r["code"] == wanted]
+        if any(r["user_id"] == user_id or r["install_hash"] == install_hash for r in mine):
+            return PromoResult(PROMO_ALREADY)
+        if promo["max_redemptions"] is not None and len(mine) >= promo["max_redemptions"]:
+            return PromoResult(PROMO_USED_UP)
+        self.promo_redemptions.append(
+            {"code": wanted, "user_id": user_id, "install_hash": install_hash, "created_at": now}
+        )
+        if promo["bonus_seconds"] > 0:
+            self._grant(user_id, install_hash, promo["bonus_seconds"], f"promo:{wanted}:{user_id}", "promo")
+        ends = None
+        if promo["plan"] is not None:
+            key = f"promo:{wanted}:{user_id}"
+            ends = now + timedelta(days=promo["plan_days"])
+            self.entitlements[key] = Entitlement(
+                original_transaction_id=key, user_id=user_id, product_id="promo", plan=promo["plan"],
+                transaction_id=key, purchase_date=now, expires_at=ends, auto_renew=False,
+                environment="Promo", updated_at=now,
+            )
+        return PromoResult(PROMO_OK, promo["bonus_seconds"], promo["plan"], promo["plan_days"], ends)
 
     # ------------------------------------------------------------------ feedback
 

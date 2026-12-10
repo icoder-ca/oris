@@ -24,6 +24,7 @@ from ..models import (
     UTC,
     DebitResult,
     NotificationMeta,
+    PromoResult,
     ReferralSummary,
     RotateResult,
     StoreConfig,
@@ -463,6 +464,22 @@ class SupabaseStore:
             },
         )
         return row["status"]
+
+    # --------------------------------------------------------------- promo codes
+
+    async def redeem_promo(self, user_id: str, install_hash: str, code: str) -> PromoResult:
+        row = await self._rpc(
+            "oris_redeem_promo",
+            {"p_user_id": user_id, "p_install_hash": install_hash, "p_code": code, "p_now": self._p_now()},
+        )
+        ends = row.get("plan_expires_at")
+        return PromoResult(
+            status=row["status"],
+            bonus_seconds=int(row.get("bonus_seconds") or 0),
+            plan=row.get("plan"),
+            plan_days=row.get("plan_days"),
+            plan_expires_at=parse_iso(ends) if ends else None,
+        )
 
     # ------------------------------------------------------------------ feedback
 

@@ -71,6 +71,17 @@ class Harness:
             return self.pg.query(f"select count(*) from {table}")[0][0]
         return self.pg.query(f"select count(*) from {table} where user_id = %s", (user_id,))[0][0]
 
+    def add_promo(self, code: str, **row: Any) -> None:
+        """Add a promo code the way it is added for real: a row, by hand."""
+        if self.pg is None:
+            self.store.add_promo_code(code, **row)
+            return
+        cols = ["code", *row]
+        self.pg.query(
+            f"insert into promo_codes ({', '.join(cols)}) values ({', '.join(['%s'] * len(cols))}) returning code",
+            (code, *row.values()),
+        )
+
     async def close(self) -> None:
         await self.store.aclose()
 
@@ -812,3 +823,59 @@ if PG_DSN:  # only collected when a Postgres is available (no skips in the defau
         assert shape(mem.ledger()) == shape(sql.ledger())
         await mem.close()
         await sql.close()
+
+
+# -------------------------------------------------------------- promo codes
+
+
+async def test_promo_code_rules(h):
+    a = await h.store.device_sign_in(I1, "ios", "1.0")
+    b = await h.store.device_sign_in(I2, "ios", "1.0")
+    c = await h.store.device_sign_in(I3, "ios", "1.0")
+    h.add_promo("HOUR", bonus_seconds=3600)
+    h.add_promo("PRESS", plan="annual", plan_days=30, max_redemptions=2)
+    h.add_promo("BOTH", bonus_seconds=600, plan="trip", plan_days=7)
+    h.add_promo("OLD", bonus_seconds=60, expires_at=T0 + timedelta(days=1))
+    h.add_promo("OFF", bonus_seconds=60, active=False)
+
+    assert (await h.store.redeem_promo(a.id, I1, "nope")).status == base.PROMO_INVALID
+    assert (await h.store.redeem_promo(a.id, I1, "OFF")).status == base.PROMO_INVALID
+
+    # bonus time: typed any way, redeemed once per person and per install
+    before = (await h.store.get_balance(a.id, I1)).bonus_remaining
+    got = await h.store.redeem_promo(a.id, I1, " ho-ur ")
+    assert (got.status, got.bonus_seconds, got.plan) == (base.PROMO_OK, 3600, None)
+    assert (await h.store.get_balance(a.id, I1)).bonus_remaining == before + 3600
+    assert (await h.store.redeem_promo(a.id, I1, "HOUR")).status == base.PROMO_ALREADY
+    assert (await h.store.redeem_promo(b.id, I1, "HOUR")).status == base.PROMO_ALREADY  # same install
+    assert (await h.store.get_balance(a.id, I1)).bonus_remaining == before + 3600
+
+    # a plan with no purchase, for the days the code says
+    got = await h.store.redeem_promo(a.id, I1, "PRESS")
+    assert (got.status, got.plan, got.plan_days) == (base.PROMO_OK, "annual", 30)
+    assert got.plan_expires_at == T0 + timedelta(days=30)
+    balance = await h.store.get_balance(a.id, I1)
+    assert (balance.plan, balance.plan_remaining) == ("annual", CONFIG.limits.plan_seconds)
+    ents = await h.store.list_entitlements(a.id)
+    assert [(e.product_id, e.auto_renew) for e in ents] == [("promo", False)]
+
+    # the total is a hard cap
+    assert (await h.store.redeem_promo(b.id, I2, "PRESS")).status == base.PROMO_OK
+    assert (await h.store.redeem_promo(c.id, I3, "PRESS")).status == base.PROMO_USED_UP
+    assert (await h.store.get_balance(c.id, I3)).plan == "free"
+
+    # both at once
+    got = await h.store.redeem_promo(c.id, I3, "BOTH")
+    assert (got.bonus_seconds, got.plan) == (600, "trip")
+    balance = await h.store.get_balance(c.id, I3)
+    assert (balance.plan, balance.plan_remaining) == ("trip", CONFIG.limits.trip_seconds)
+
+    # the plan ends when its days do
+    h.clock.advance(days=8)
+    assert (await h.store.get_balance(c.id, I3)).plan == "free"
+    assert (await h.store.redeem_promo(c.id, I3, "OLD")).status == base.PROMO_EXPIRED
+
+    # deleting the account and coming back on the same install changes nothing
+    await h.store.delete_user(c.id)
+    again = await h.store.device_sign_in(I3, "ios", "1.0")
+    assert (await h.store.redeem_promo(again.id, I3, "BOTH")).status == base.PROMO_ALREADY

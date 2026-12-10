@@ -94,6 +94,15 @@ nonisolated struct APIClaim: Codable, Sendable {
     let usage: APIUsage
 }
 
+/// What a promo code gave: bonus time, a plan for some days, or both.
+nonisolated struct APIPromo: Codable, Sendable {
+    let bonusSeconds: Int
+    var plan: String?
+    var planDays: Int?
+    let currentPlan: APIPlan
+    let usage: APIUsage
+}
+
 nonisolated struct APIClarify: Codable, Sendable {
     let text: String
     var note: String?
@@ -249,6 +258,10 @@ final class OrisAPI {
 
     func claimReferral(_ code: String) async throws -> APIClaim {
         try await send("POST", "/v1/referrals/claim", body: ["code": code])
+    }
+
+    func redeemPromo(_ code: String) async throws -> APIPromo {
+        try await send("POST", "/v1/promo/redeem", body: ["code": code])
     }
 
     func sendFeedback(_ message: String, email: String?, context: String) async throws {

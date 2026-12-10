@@ -167,6 +167,7 @@ def create_app(
             "auth": RateLimiter(settings.rate_auth_per_minute, 60, monotonic),
             "feedback": RateLimiter(settings.rate_feedback_per_minute, 60, monotonic),
             "referral": RateLimiter(settings.rate_referral_per_minute, 60, monotonic),
+            "promo": RateLimiter(settings.rate_promo_per_minute, 60, monotonic),
             # paid plans: clarifications per user per hour (free users have a fixed allowance)
             "clarify": RateLimiter(settings.clarify_per_hour, 3600, monotonic),
         },
