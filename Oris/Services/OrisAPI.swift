@@ -116,7 +116,6 @@ nonisolated struct APISong: Codable, Sendable {
     let synced: Bool
     var sourceLanguage: String?
     let lines: [Line]
-    let chargedSeconds: Int
     let usage: APIUsage
 }
 

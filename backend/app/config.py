@@ -118,6 +118,7 @@ class Settings(BaseSettings):
     lyrics_provider: Literal["lrclib", "none"] = "lrclib"
     rate_songs_per_minute: int = 20
     songs_timeout_seconds: float = 45.0
+    songs_per_day: int = 40  # paid plans: new translations per user per 24 h
 
     # ------------------------------------------------------------------ derived
 

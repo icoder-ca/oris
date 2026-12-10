@@ -166,7 +166,7 @@ final class Account {
         return result.bonusSeconds
     }
 
-    /// Lyrics for a song with each line translated; the song's minutes are counted.
+    /// Lyrics for a song with each line translated if the plan has that; never costs minutes.
     func lyrics(for song: SongInfo, into language: Language) async throws -> APISong {
         let result = try await api.songLyrics(title: song.title, artist: song.artist, album: song.album, duration: song.duration, target: language.id)
         usage.apply(result.usage, plan: plan)

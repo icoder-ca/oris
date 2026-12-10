@@ -19,7 +19,6 @@ final class SongsModel {
     private(set) var song: SongInfo?
     private(set) var lines: [APISong.Line] = []
     private(set) var synced = false
-    private(set) var counted = 0
     /// Set when a language has to be downloaded first; the view asks, since
     /// Apple's download sheet is handed out through a view.
     private(set) var localJob: TranslationSession.Configuration?
@@ -65,7 +64,6 @@ final class SongsModel {
                 .init(at: 28, text: "Dime dónde vas", translation: "Tell me where you’re going"),
             ]
             synced = true
-            counted = 215
             phase = .lyrics
             return
         }
@@ -111,11 +109,12 @@ final class SongsModel {
         }
     }
 
-    /// With a language model on the server every language works; without
-    /// one only those Apple can translate on the iPhone are offered.
-    func findLanguages(account: Account) async {
+    /// Premium songs are translated by the server, when it has a language
+    /// model, into every language; otherwise only those Apple can translate
+    /// on the iPhone are offered.
+    func findLanguages(account: Account, isPremium: Bool) async {
         let all = Language.catalog.filter { !$0.isAuto }
-        if await account.serverTranslatesSongs() {
+        if isPremium, await account.serverTranslatesSongs() {
             offered = all
             return
         }
@@ -235,7 +234,6 @@ final class SongsModel {
                 }
                 lines = result.lines
                 synced = result.synced
-                counted = result.chargedSeconds
                 phase = .lyrics
                 if !result.lines.contains(where: { $0.translation != nil }), result.sourceLanguage?.hasPrefix(language.id) != true {
                     await translateHere(into: language)
@@ -289,7 +287,7 @@ struct SongsView: View {
             .animation(.smooth(duration: 0.35), value: model.phase)
         }
         .task {
-            await model.findLanguages(account: account)
+            await model.findLanguages(account: account, isPremium: interpreter.usage.isPremium)
             await model.connect(account: account, language: language)
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: model.phase == .hearing)
@@ -458,10 +456,6 @@ struct SongsView: View {
 
     private var sourceLine: String {
         if model.phase == .lyrics, let why = model.untranslated { return why }
-        if model.phase == .lyrics, model.counted > 0 {
-            let minutes = max(1, Int((Double(model.counted) / 60).rounded()))
-            return "\(minutes) min of your interpreting time used"
-        }
         if model.music.denied { return "Apple Music is off for Oris in Settings" }
         return model.music.song != nil ? "Following Apple Music" : "Apple Music connects when it plays"
     }

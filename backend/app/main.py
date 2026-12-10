@@ -172,6 +172,8 @@ def create_app(
             "referral": RateLimiter(settings.rate_referral_per_minute, 60, monotonic),
             "promo": RateLimiter(settings.rate_promo_per_minute, 60, monotonic),
             "songs": RateLimiter(settings.rate_songs_per_minute, 60, monotonic),
+            # paid plans: songs the model translates, per user per day
+            "song_translations": RateLimiter(settings.songs_per_day, 86400, monotonic),
             # paid plans: clarifications per user per hour (free users have a fixed allowance)
             "clarify": RateLimiter(settings.clarify_per_hour, 3600, monotonic),
         },

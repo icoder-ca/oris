@@ -474,11 +474,13 @@ are parsed and checked, and anything off is dropped (refine) or a 503
 
 ## Songs (lyrics with a translation)
 
-`POST /v1/songs/lyrics` looks a song up, translates it line for line with the
-language model, and charges listening time once per person per song per day
-(an ordinary ledger debit, key `song:<user>:<song hash>:<target>:<yyyymmdd>`;
-no extra tables or SQL). Code: `app/lyrics.py`, `app/routers/songs.py`.
+`POST /v1/songs/lyrics` looks a song up and, for paid plans, translates it line
+for line with the language model. It never costs minutes. Free users get the
+lyrics alone and the app translates them on the iPhone. Code: `app/lyrics.py`,
+`app/routers/songs.py`.
 
+* `SONGS_PER_DAY` (40): new songs the model translates per paid user per 24 h,
+  counted in process memory. Repeats from the cache don't count.
 * `SONGS_ENABLED` (default true): the switch. Off = 404 `songs_disabled` and
   `config.songs` false.
 * `LYRICS_PROVIDER` = `lrclib` (default) or `none`. LRCLIB (lrclib.net) is a

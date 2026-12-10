@@ -1,13 +1,12 @@
 """POST /v1/songs/lyrics: a song's lyrics, translated line for line.
 
-A song costs listening time once per person, per target language, per UTC
-day: min(its length or 240 s, 600 s). Nothing is charged when the song is
-unknown or could not be translated.
+Songs never cost listening time. Paid plans get the language model's
+translation, up to SONGS_PER_DAY new songs a day; everyone else (and a paid
+user past that) gets the lyrics alone, which the app translates on the iPhone.
 """
 
 from __future__ import annotations
 
-import hashlib
 import logging
 from typing import Optional
 
@@ -19,15 +18,10 @@ from ..deps import AppContext, Principal, current_principal, get_ctx, rate_limit
 from ..languages import is_supported
 from ..llm import LLMError
 from ..lyrics import Lyrics, SongBook, translate
-from ..metering import limit_code
 
 log = logging.getLogger("oris.songs")
 
 router = APIRouter()
-
-DEFAULT_SONG_SECONDS = 240
-MAX_SONG_SECONDS = 600
-
 
 class LyricsBody(BaseModel):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
@@ -45,7 +39,7 @@ class LyricsBody(BaseModel):
         return value
 
 
-def _view(lyrics: Optional[Lyrics], body: LyricsBody, charged: int, usage: dict) -> dict:
+def _view(lyrics: Optional[Lyrics], body: LyricsBody, usage: dict) -> dict:
     if lyrics is None:
         return {
             "found": False, "synced": False, "title": body.title, "artist": body.artist,
@@ -58,7 +52,7 @@ def _view(lyrics: Optional[Lyrics], body: LyricsBody, charged: int, usage: dict)
         "artist": lyrics.artist or body.artist,
         "source_language": lyrics.source_language,
         "lines": [{"at": l.at, "text": l.text, "translation": l.translation} for l in lyrics.lines],
-        "charged_seconds": charged,
+        "charged_seconds": 0,  # songs are free; kept for v1 clients
         "usage": usage,
     }
 
@@ -74,35 +68,24 @@ async def post_lyrics(
     if principal.user.is_anonymous:
         raise errors.forbidden("Sign in to translate songs.", "sign_in_required")
 
-    user_id, install_hash = principal.user.id, principal.install_hash
-    balance = await ctx.store.get_balance(user_id, install_hash)
-    if balance.remaining <= 0:
-        raise errors.ApiError(402, limit_code(balance), "You’re out of minutes.")
+    user_id = principal.user.id
+    balance = await ctx.store.get_balance(user_id, principal.install_hash)
+    usage = usage_view(balance)
 
     book: SongBook = ctx.songs
     key = book.key(body.title, body.artist, body.target)
-    lyrics = book.get(key)
+    lyrics = book.get(key) if balance.paid else None
+    if lyrics is not None:
+        return _view(lyrics, body, usage)
+
+    duration = round(body.duration_seconds) if body.duration_seconds else None
+    lyrics = await ctx.lyrics.find(body.title, body.artist, body.album, duration)
     if lyrics is None:
-        duration = round(body.duration_seconds) if body.duration_seconds else None
-        lyrics = await ctx.lyrics.find(body.title, body.artist, body.album, duration)
-        if lyrics is None:
-            return _view(None, body, 0, usage_view(balance))
-        if ctx.llm is not None:
-            try:
-                lyrics = await translate(ctx.llm, lyrics, body.target, ctx.settings.songs_timeout_seconds)
-                book.put(key, lyrics)  # only finished work is remembered
-            except LLMError as exc:
-                log.warning("songs: translation failed", extra={"error": str(exc)[:80]})
-
-    # Only a song that came back translated costs time.
-    if not any(line.translation for line in lyrics.lines):
-        return _view(lyrics, body, 0, usage_view(balance))
-
-    seconds = min(round(body.duration_seconds) if body.duration_seconds else DEFAULT_SONG_SECONDS, MAX_SONG_SECONDS)
-    song = hashlib.sha256("\x1f".join(key[:2]).encode()).hexdigest()[:20]
-    day = ctx.store.now().strftime("%Y%m%d")
-    result = await ctx.store.debit(
-        user_id, install_hash, seconds, f"song:{user_id}:{song}:{body.target}:{day}"
-    )
-    fresh = await ctx.store.get_balance(user_id, install_hash)
-    return _view(lyrics, body, 0 if result.replayed else result.debited, usage_view(fresh))
+        return _view(None, body, usage)
+    if balance.paid and ctx.llm is not None and ctx.limiters["song_translations"].allow(user_id):
+        try:
+            lyrics = await translate(ctx.llm, lyrics, body.target, ctx.settings.songs_timeout_seconds)
+            book.put(key, lyrics)  # only finished work is remembered
+        except LLMError as exc:
+            log.warning("songs: translation failed", extra={"error": str(exc)[:80]})
+    return _view(lyrics, body, usage)
