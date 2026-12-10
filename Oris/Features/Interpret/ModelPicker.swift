@@ -76,9 +76,12 @@ struct ModelChip: View {
         } label: {
             HStack(spacing: 6) {
                 Text(verbatim: model.emoji).font(.system(size: 14))
+                    .id(model)
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
                 Text(model.name)
                     .font(.orisLabel(.subheadline, weight: .bold))
                     .foregroundStyle(OrisTheme.ink)
+                    .contentTransition(.numericText())
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 9, weight: .heavy))
                     .foregroundStyle(.secondary)
@@ -86,6 +89,7 @@ struct ModelChip: View {
             .padding(.horizontal, 13)
             .frame(height: 44)
             .glassEffect(.regular.interactive(), in: .capsule)
+            .animation(.spring(duration: 0.45, bounce: 0.3), value: model)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Model: \(model.name)")
@@ -99,6 +103,10 @@ struct ModelPickerOverlay: View {
     @Environment(AppRouter.self) private var router
     @AppStorage(OrisModel.key) private var stored = OrisModel.auto.rawValue
     @State private var shown = false
+    /// Set once a choice is made or the backdrop is tapped: the way out
+    /// has started, so further taps do nothing.
+    @State private var leaving = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -113,15 +121,26 @@ struct ModelPickerOverlay: View {
                     .tracking(1.8)
                     .foregroundStyle(.secondary)
                     .padding(.leading, 6)
+                    .opacity(shown ? 1 : 0)
+                    .animation(.easeOut(duration: 0.2), value: shown)
 
                 GlassEffectContainer(spacing: 10) {
                     VStack(spacing: 10) {
                         ForEach(Array(OrisModel.allCases.enumerated()), id: \.element) { index, model in
+                            let chosen = model.rawValue == stored
                             row(model)
-                                .scaleEffect(shown ? 1 : 0.86)
+                                // In: each row drops into place, one after another.
+                                // Out: the others fall away first and the chosen
+                                // one holds a beat, then follows them.
+                                .scaleEffect(shown ? 1 : (leaving ? 0.92 : 0.86))
                                 .opacity(shown ? 1 : 0)
-                                .offset(y: shown ? 0 : -18)
-                                .animation(.spring(duration: 0.5, bounce: 0.32).delay(Double(index) * 0.045), value: shown)
+                                .offset(y: shown ? 0 : (leaving ? 10 : -18))
+                                .animation(
+                                    leaving
+                                        ? .easeIn(duration: 0.18).delay(chosen ? 0.09 : 0)
+                                        : .spring(duration: 0.5, bounce: 0.32).delay(Double(index) * 0.045),
+                                    value: shown
+                                )
                         }
                     }
                 }
@@ -137,12 +156,11 @@ struct ModelPickerOverlay: View {
     private func row(_ model: OrisModel) -> some View {
         let selected = model.rawValue == stored
         return Button {
-            guard model.isAvailable else { return }
+            guard model.isAvailable, !leaving else { return }
+            let changed = stored != model.rawValue
             stored = model.rawValue
-            Task {
-                try? await Task.sleep(for: .milliseconds(220))
-                close()
-            }
+            // Long enough to see the tick land on a new choice.
+            close(after: changed ? 260 : 60)
         } label: {
             HStack(spacing: 14) {
                 ModelEmblem(model: model, size: 40)
@@ -186,7 +204,16 @@ struct ModelPickerOverlay: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func close() {
-        withAnimation(.spring(duration: 0.4, bounce: 0.15)) { router.pickingModel = false }
+    /// The way out, in order: the rows leave, then the glass clears and the
+    /// app comes forward in one move.
+    private func close(after pause: Int = 0) {
+        guard !leaving else { return }
+        leaving = true
+        Task {
+            if pause > 0 { try? await Task.sleep(for: .milliseconds(pause)) }
+            shown = false
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(150)) }
+            withAnimation(.smooth(duration: 0.38)) { router.pickingModel = false }
+        }
     }
 }

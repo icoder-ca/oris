@@ -125,7 +125,7 @@ struct ProfileView: View {
 
                     section("Account") {
                         if account.isSignedIn {
-                            ProfileTile(emoji: "✅", title: account.user?.name ?? "Signed in", detail: account.user?.email ?? "With Apple", indicator: .none)
+                            ProfileTile(emoji: "", title: account.user?.name ?? "Signed in", detail: account.user?.email ?? "With Apple", indicator: .none, monogram: account.user?.name ?? "")
                         } else {
                             Button { sheet = .signIn } label: {
                                 ProfileTile(emoji: "👤", title: "Sign in", detail: "Keep sessions safe")
@@ -324,17 +324,40 @@ struct ProfileTile: View {
     let title: String
     let detail: String
     var indicator: Indicator = .push
+    /// Set for the signed-in tile: the person's initial on an ink disc
+    /// (the Apple mark when there's no name) in place of a sticker.
+    var monogram: String?
 
     @Environment(\.colorScheme) private var scheme
     private var dark: Bool { scheme == .dark }
 
     var body: some View {
         HStack(spacing: 10) {
-            Sticker(emoji, size: 22, tilt: 0)
-                .id(emoji)
-                .transition(.scale.combined(with: .opacity))
-                .frame(width: 30)
-                .animation(.spring(duration: 0.3, bounce: 0.4), value: emoji)
+            if let monogram {
+                Circle()
+                    .fill(OrisTheme.ink)
+                    .frame(width: 28, height: 28)
+                    .overlay {
+                        if let initial = monogram.trimmingCharacters(in: .whitespaces).first {
+                            Text(verbatim: String(initial).uppercased())
+                                .font(.oris(14, weight: .bold, relativeTo: .subheadline))
+                                .foregroundStyle(OrisTheme.onInk)
+                        } else {
+                            Image(systemName: "apple.logo")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(OrisTheme.onInk)
+                                .offset(y: -0.5)
+                        }
+                    }
+                    .frame(width: 30)
+                    .accessibilityHidden(true)
+            } else {
+                Sticker(emoji, size: 22, tilt: 0)
+                    .id(emoji)
+                    .transition(.scale.combined(with: .opacity))
+                    .frame(width: 30)
+                    .animation(.spring(duration: 0.3, bounce: 0.4), value: emoji)
+            }
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)

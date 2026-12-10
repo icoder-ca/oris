@@ -24,12 +24,12 @@ struct OrisPlan: Identifiable, Hashable {
         OrisPlan(
             id: "monthly", badge: "GOLD", name: "Monthly",
             pitch: "10 hours of interpreting, one month at a time.",
-            price: "$8.99", period: "/ month", fineprint: "Cancel anytime", saving: nil
+            price: "$8.99", period: "/ month", fineprint: "$8.99 a month", saving: nil
         ),
         OrisPlan(
             id: "trip", badge: "SILVER", name: "Trip Pass",
             pitch: "3 hours of interpreting for the month you travel.",
-            price: "$3.99", period: "/ month", fineprint: "Cancel anytime", saving: nil
+            price: "$3.99", period: "/ month", fineprint: "$3.99 a month", saving: nil
         ),
     ]
 }
@@ -51,6 +51,8 @@ struct PlansView: View {
 
     private struct Welcome: Identifiable { let id: String }
     @State private var scrolled: CGFloat = 0
+    /// The promo field has the keyboard: the slider steps aside for it.
+    @State private var typingCode = false
 
     private struct Notice { let title: String; let message: String }
     /// Shown on its own (from the minutes sheet) or pushed (from Profile).
@@ -107,6 +109,7 @@ struct PlansView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         sectionTitle("CHOOSE YOUR PLAN", padded: false)
                         plates
+                        PromoCodeField(typing: $typingCode)
                     }
                     included
                     ResearchCard()
@@ -117,13 +120,15 @@ struct PlansView: View {
             }
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top
         } action: { _, offset in
             scrolled = offset
         }
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
-        .safeAreaInset(edge: .bottom, spacing: 0) { checkout }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !typingCode { checkout.transition(.opacity) } }
+        .animation(.smooth(duration: 0.25), value: typingCode)
         .background { StoryBackdrop(focus: min(1, max(0, scrolled / 300))) }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .sensoryFeedback(.selection, trigger: selected)
@@ -373,6 +378,79 @@ struct PlansView: View {
             LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.97), location: 0.32)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
+        }
+    }
+}
+
+// MARK: - Promo code
+
+/// A promo code, typed here and handed to the App Store with the code
+/// already filled in. Apple checks it and applies the offer; the purchase
+/// comes back to the app like any other.
+private struct PromoCodeField: View {
+    @Environment(\.openURL) private var openURL
+    @Binding var typing: Bool
+    @State private var code = ""
+    @State private var fallback = false
+    @FocusState private var focused: Bool
+
+    /// Codes are capital letters and digits; anything else typed is dropped.
+    private var entry: Binding<String> {
+        Binding(get: { code }, set: { typed in
+            code = String(typed.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(32))
+        })
+    }
+
+    private var cleaned: String { code }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "ticket")
+                .font(.system(size: 16, weight: .regular))
+                .foregroundStyle(OrisTheme.graphite)
+                .frame(width: 24)
+
+            TextField("Promo code", text: entry)
+                .font(.orisLabel(.subheadline, weight: .bold))
+                .tracking(cleaned.isEmpty ? 0 : 1.2)
+                .foregroundStyle(OrisTheme.ink)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .submitLabel(.go)
+                .focused($focused)
+                .frame(maxHeight: .infinity)
+                .onSubmit(apply)
+                .onChange(of: focused) { _, now in typing = now }
+
+            if !cleaned.isEmpty {
+                Button(action: apply) {
+                    Text("Apply")
+                        .font(.orisLabel(.footnote, weight: .bold))
+                        .foregroundStyle(OrisTheme.onInk)
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .background(OrisTheme.ink, in: .capsule)
+                }
+                .buttonStyle(PressScaleStyle())
+                .transition(.scale(scale: 0.7).combined(with: .opacity))
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 10)
+        .frame(height: 52)
+        .glassEffect(.regular, in: .capsule)
+        .animation(.spring(duration: 0.35, bounce: 0.3), value: cleaned.isEmpty)
+        .sensoryFeedback(.impact(weight: .light), trigger: fallback)
+        // If the App Store link can't open, Apple's own sheet takes the code.
+        .offerCodeRedemption(isPresented: $fallback) { _ in }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func apply() {
+        guard !cleaned.isEmpty else { return }
+        focused = false
+        openURL(OrisLinks.redeem(cleaned)) { opened in
+            if opened { code = "" } else { fallback = true }
         }
     }
 }
