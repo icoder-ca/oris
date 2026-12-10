@@ -1,4 +1,6 @@
+import NaturalLanguage
 import SwiftUI
+@preconcurrency import Translation
 
 /// Songs: Oris works out what is playing, finds the words and shows each
 /// line in your language as it is sung.
@@ -18,6 +20,11 @@ final class SongsModel {
     private(set) var lines: [APISong.Line] = []
     private(set) var synced = false
     private(set) var counted = 0
+    /// Set when the words still need translating on the iPhone; the view
+    /// runs it, since Apple's translator is handed out through a view.
+    private(set) var localJob: TranslationSession.Configuration?
+    /// Why the words are showing untranslated, if they are.
+    private(set) var untranslated: String?
     let music = AppleMusicWatcher()
     let ear = SongListener()
 
@@ -89,6 +96,50 @@ final class SongsModel {
         }
     }
 
+    /// The same song again, in another language.
+    func retarget(account: Account, language: Language) {
+        guard let song, phase != .idle, phase != .hearing else { return }
+        load(song, account: account, language: language)
+    }
+
+    /// Translates the lines with Apple's on-device models.
+    func translateLocally(with session: TranslationSession) async {
+        let wanted = lines
+        do {
+            var done = wanted
+            for index in wanted.indices where !wanted[index].text.trimmingCharacters(in: .whitespaces).isEmpty {
+                done[index].translation = try await session.translate(wanted[index].text).targetText
+                // Show them as they come, a few at a time.
+                if index % 6 == 5, wanted.map(\.text) == lines.map(\.text) { lines = done }
+            }
+            guard wanted.map(\.text) == lines.map(\.text) else { return }
+            lines = done
+            untranslated = nil
+        } catch {
+            untranslated = "Couldn’t translate this one on the iPhone"
+        }
+        localJob = nil
+    }
+
+    /// The server sent words without a translation: do it here if Apple can.
+    private func translateHere(into language: Language) async {
+        let sample = lines.prefix(40).map(\.text).joined(separator: "\n")
+        guard let spoken = NLLanguageRecognizer.dominantLanguage(for: sample) else {
+            untranslated = "Couldn’t tell this song’s language"
+            return
+        }
+        let from = Locale.Language(identifier: spoken.rawValue)
+        let to = Locale.Language(identifier: language.id)
+        guard from.languageCode != to.languageCode else { return }
+        switch await LanguageAvailability().status(from: from, to: to) {
+        case .installed, .supported:
+            untranslated = "Translating on your iPhone"
+            localJob = TranslationSession.Configuration(source: from, target: to)
+        default:
+            untranslated = "\(language.name) isn’t available for this song yet"
+        }
+    }
+
     func stop() {
         loading?.cancel()
         ear.cancel()
@@ -110,6 +161,8 @@ final class SongsModel {
         loading?.cancel()
         song = found
         lines = []
+        localJob = nil
+        untranslated = nil
         phase = .loading
         loading = Task {
             do {
@@ -123,6 +176,9 @@ final class SongsModel {
                 synced = result.synced
                 counted = result.chargedSeconds
                 phase = .lyrics
+                if !result.lines.contains(where: { $0.translation != nil }), result.sourceLanguage?.hasPrefix(language.id) != true {
+                    await translateHere(into: language)
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 phase = .problem((error as? APIFailure)?.message ?? "Couldn’t get the words. Try again.")
@@ -136,8 +192,12 @@ struct SongsView: View {
     @Environment(Account.self) private var account
     @Environment(InterpretViewModel.self) private var interpreter
     @State private var model = SongsModel()
+    /// The language the words are shown in; starts as the one you speak.
+    @AppStorage("oris.songLanguage") private var chosen = ""
 
-    private var language: Language { interpreter.pair.source }
+    private var language: Language {
+        Language.catalog.first { $0.id == chosen } ?? interpreter.pair.source
+    }
 
     var body: some View {
         ZStack {
@@ -150,7 +210,7 @@ struct SongsView: View {
                     case .idle: idle
                     case .hearing: hearing
                     case .loading: waiting
-                    case .lyrics: LyricsScroll(model: model)
+                    case .lyrics: LyricsScroll(model: model, language: language)
                     case .missing: note("No words found for this one", "Oris knows the song but has no lyrics for it yet.")
                     case .problem(let why): note("Something got in the way", why)
                     }
@@ -165,6 +225,10 @@ struct SongsView: View {
         }
         .task { await model.connect(account: account, language: language) }
         .onChange(of: model.music.song) { model.follow(account: account, language: language) }
+        .onChange(of: chosen) { model.retarget(account: account, language: language) }
+        .translationTask(model.localJob) { session in
+            await model.translateLocally(with: session)
+        }
         .onDisappear { model.stop() }
         .sensoryFeedback(.success, trigger: model.phase) { _, new in new == .lyrics }
     }
@@ -192,6 +256,7 @@ struct SongsView: View {
                     .foregroundStyle(OrisTheme.graphite)
             }
             Spacer(minLength: 8)
+            languageMenu
             Button { dismiss() } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .semibold))
@@ -204,6 +269,34 @@ struct SongsView: View {
         }
         .padding(.top, 8)
         .padding(.bottom, 6)
+    }
+
+    /// Which language the words are shown in.
+    private var languageMenu: some View {
+        Menu {
+            Picker("Translate to", selection: $chosen) {
+                ForEach(Language.catalog.filter { !$0.isAuto }) { option in
+                    Text("\(option.flag)  \(option.name)").tag(option.id)
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(language.flag)
+                Text(language.name)
+                    .font(.orisLabel(.subheadline, weight: .bold))
+                    .foregroundStyle(OrisTheme.ink)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(OrisTheme.graphite)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .contentShape(.capsule)
+        }
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .onAppear { if chosen.isEmpty { chosen = interpreter.pair.source.id } }
+        .accessibilityLabel("Translate to \(language.name)")
     }
 
     private var idle: some View {
@@ -288,6 +381,7 @@ struct SongsView: View {
     }
 
     private var sourceLine: String {
+        if model.phase == .lyrics, let why = model.untranslated { return why }
         if model.phase == .lyrics, model.counted > 0 {
             let minutes = max(1, Int((Double(model.counted) / 60).rounded()))
             return "\(minutes) min of your interpreting time used"
@@ -301,8 +395,8 @@ struct SongsView: View {
 /// in your language, with the original beneath it.
 private struct LyricsScroll: View {
     let model: SongsModel
+    let language: Language
     @Environment(Account.self) private var account
-    @Environment(InterpretViewModel.self) private var interpreter
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.3)) { context in
@@ -327,7 +421,7 @@ private struct LyricsScroll: View {
             }
             .onChange(of: model.isOver(at: context.date)) { _, over in
                 // Named by ear, the next song is unknown until Oris hears it.
-                if over { model.listen(account: account, language: interpreter.pair.source) }
+                if over { model.listen(account: account, language: language) }
             }
         }
     }
