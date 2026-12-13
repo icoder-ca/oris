@@ -111,6 +111,20 @@ TONE_HINTS = {
     "Casual": "casual, friendly, informal register",
 }
 
+# https://docs.soniox.com/stt/rt/endpoint-detection: sensitivity -1.0...1.0
+# (negative waits longer before ending a segment), delay 500...3000 ms.
+ENDPOINT_SENSITIVITY = -0.4
+MAX_ENDPOINT_DELAY_MS = 3000
+
+CONTEXT_TEXT = (
+    "Two people who do not share a language are talking face to face through an interpreter: "
+    "travel, directions, hotels, restaurants, shopping, prices, appointments, work, family and "
+    "health. Speech is everyday and informal, with names of people and places, numbers, dates, "
+    "times, amounts of money and addresses, all of which must be carried over exactly. The "
+    "translation gives the speaker's meaning in natural, idiomatic words, never word for word, "
+    "and keeps who is being spoken to, negations, questions and politeness as they were said."
+)
+
 _END = object()
 
 
@@ -137,6 +151,11 @@ def build_config(params: StreamParams, model: str = DEFAULT_MODEL) -> dict[str, 
         "language_hints_strict": True,
         "enable_language_identification": True,
         "enable_endpoint_detection": True,
+        # Accuracy before speed: wait for the whole thought. Fewer, longer
+        # segments give the recogniser time to revise and the translator a
+        # full sentence to work from. Words still appear live meanwhile.
+        "endpoint_sensitivity": ENDPOINT_SENSITIVITY,
+        "max_endpoint_delay_ms": MAX_ENDPOINT_DELAY_MS,
         "translation": translation,
         # The docs describe no tone/formality switch; this is a best-effort hint.
         "context": {
@@ -144,7 +163,8 @@ def build_config(params: StreamParams, model: str = DEFAULT_MODEL) -> dict[str, 
                 {"key": "setting", "value": "Live interpreted conversation between two people"},
                 {"key": "languages", "value": names},
                 {"key": "translation style", "value": TONE_HINTS.get(params.tone, TONE_HINTS["Natural"])},
-            ]
+            ],
+            "text": CONTEXT_TEXT,
         },
     }
     terms = context_terms(params.hints)

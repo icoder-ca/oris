@@ -88,9 +88,6 @@ final class InterpretViewModel {
     /// On-device needs to be told who is talking; the cloud works it out.
     var needsSpeakerSwitch: Bool { isListening && engineKind == .onDevice && mode == .conversation }
 
-    /// Listening stops by itself after this long without speech, so an
-    /// abandoned mic never burns through minutes.
-    static let silenceLimit = 60
     /// A saved conversation clears from Home after this long untouched,
     /// so the next visit starts fresh.
     static let idleReset: Duration = .seconds(5 * 60)
@@ -100,7 +97,6 @@ final class InterpretViewModel {
     private let engine: any InterpreterEngine
     private let speech: any SpeechService
     private let namer: any SessionNamer
-    private var silentFor = 0
     private var resetTask: Task<Void, Never>?
 
     private let captions = CaptionActivity()
@@ -144,7 +140,6 @@ final class InterpretViewModel {
             phase = .listening
         }
         elapsed = 0
-        silentFor = 0
         resetTask?.cancel()
         lastSaved = nil
         showSavedNote = false
@@ -167,15 +162,15 @@ final class InterpretViewModel {
             }
             if !Task.isCancelled { self?.finish() }
         }
+        // Silence never stops a conversation: it runs until you stop it or
+        // the minutes run out.
         clockTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, let self else { return }
                 elapsed += 1
-                silentFor += 1
                 // Only the cloud is metered; the server corrects this every few seconds.
                 if engineKind == .cloud { usage.consume(seconds: 1) }
-                if silentFor >= Self.silenceLimit { stop() }
             }
         }
     }
@@ -270,9 +265,7 @@ final class InterpretViewModel {
         switch event {
         case .level(let value):
             level = value
-            if value > 0.3 { silentFor = 0 }
         case .turnBegan(let turn):
-            silentFor = 0
             keepTranscriptOpen()
             withAnimation(.spring(duration: 0.45, bounce: 0.35)) {
                 activeSpeaker = turn.speaker

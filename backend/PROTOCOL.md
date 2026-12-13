@@ -124,8 +124,9 @@ Metering: seconds = PCM bytes received / (sample_rate * 2). Debited every
 `limit` and closes (code 4402). When it reaches 0 mid-stream the server
 sends `limit`, lets the current turn finish for up to `grace_seconds`
 (unbilled), sends `ended` and closes (4402). `warning` is sent once at 60 s.
-Other close codes: 4401 unauthorized, 4400 bad start, 4408 idle (90 s with no
-speech), 4500 engine failure. Max stream length 2 h.
+Other close codes: 4401 unauthorized, 4400 bad start, 4408 idle (only when
+`IDLE_TIMEOUT_SECONDS` is set; off by default, so silence never ends a
+stream), 4500 engine failure. Max stream length 4 h 50 min.
 
 ## Subscriptions (Apple In-App Purchase)
 

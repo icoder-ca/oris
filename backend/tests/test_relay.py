@@ -457,9 +457,23 @@ class SilentEngine:
             self._done.set()
 
 
-def test_idle_for_90_seconds_closes_4408(make_app, mono):
+def test_silence_never_ends_a_conversation(make_app, mono):
+    env = make_app(engine=SilentEngine())
+    user = sign_in(env.client)
+    with env.client.websocket_connect(WS, headers=user.headers) as ws:
+        ws.send_text(start_message())
+        recv(ws)
+        mono.advance(3600)  # an hour without a word
+        ws.send_text('{"type":"ping"}')
+        assert recv(ws) == {"type": "pong"}
+        ws.send_text('{"type":"stop"}')
+        _, code = drain(ws)
+    assert code == 1000
+
+
+def test_idle_timeout_when_configured_closes_4408(make_app, mono):
     engine = SilentEngine()
-    env = make_app(engine=engine)
+    env = make_app(engine=engine, idle_timeout_seconds=90)
     user = sign_in(env.client)
     with env.client.websocket_connect(WS, headers=user.headers) as ws:
         ws.send_text(start_message())
@@ -496,14 +510,14 @@ def test_speech_keeps_the_stream_alive_past_90_seconds(env, mono):
     assert code == 1000
 
 
-def test_max_stream_length_is_two_hours(env, mono):
+def test_max_stream_length(env, mono):
     user = sign_in(env.client)
     with env.client.websocket_connect(WS, headers=user.headers) as ws:
         ws.send_text(start_message())
         recv(ws)
         send_audio(ws, 2)
         read_until(ws, lambda m: m["type"] == "turn")
-        mono.advance(7200)
+        mono.advance(17400)
         messages, code = drain(ws)
     assert code == 1000
     assert messages[-1] == {"type": "ended", "seconds": 2, "remaining_seconds": 1798}

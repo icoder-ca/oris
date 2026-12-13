@@ -293,8 +293,9 @@ change the place named and its test.
 * `limit` at `start` (balance already 0) carries `grace_seconds: 0`.
 * `limit.code` for a free user is `welcome_used` when this stream used up the
   last of the welcome allowance, otherwise `daily_limit`. Paid: `plan_limit`.
-* Idle = 90 s (wall clock) without the engine reporting speech → `ended`,
-  close 4408. Max length 2 h → `ended`, close 1000.
+* Silence does not end a stream (`IDLE_TIMEOUT_SECONDS` = 0). Set it to N for
+  the old behaviour: N s without speech → `ended`, close 4408. Max length
+  4 h 50 min → `ended`, close 1000.
 * `ended` is sent before every server-initiated close except auth/start
   failures. Engine failure: `error` (`engine_unavailable`), `ended`, close 4500.
 * A message of an unknown `type` mid-stream is ignored; a second `start` or

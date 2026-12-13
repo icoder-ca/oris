@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     anthropic_url: str = ANTHROPIC_MESSAGES_URL
     refine_timeout_seconds: float = 4.0  # a refined turn later than this is dropped
     refine_flush_seconds: float = 1.0  # at stream end, how long an in-flight one may take
-    refine_context_turns: int = 4
+    refine_context_turns: int = 8
     clarify_free_total: int = 3
     clarify_per_hour: int = 60
     clarify_timeout_seconds: float = 12.0
@@ -98,8 +98,8 @@ class Settings(BaseSettings):
     grace_seconds: int = 20
     debit_tick_seconds: int = 10
     low_balance_warning_seconds: int = 60
-    idle_timeout_seconds: int = 90
-    max_stream_seconds: int = 7200
+    idle_timeout_seconds: int = 0  # 0 = silence never ends a conversation
+    max_stream_seconds: int = 17400  # 4 h 50 min: the speech provider caps a stream at 5 h
     start_timeout_seconds: float = 10.0
     drain_timeout_seconds: float = 3.0
     max_audio_frame_bytes: int = 256 * 1024

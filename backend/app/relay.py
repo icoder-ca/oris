@@ -88,7 +88,7 @@ MAX_HINTS = 100
 MAX_HINT_CHARS = 60
 MAX_ENGINE_NAME_CHARS = 32
 REFINE_CONCURRENCY = 2  # model calls in flight per stream
-REFINE_HISTORY = 8  # final turns remembered per stream (context for the model)
+REFINE_HISTORY = 12  # final turns remembered per stream (context for the model)
 
 _FINISH = object()  # audio queue: no more audio
 _STOP = object()  # outbox: writer should exit
@@ -511,7 +511,7 @@ class _Stream:
                     self.finish("limit")
             elif now - self.started_at >= s.max_stream_seconds:
                 self.finish("max_duration")
-            elif now - self.last_speech_at >= s.idle_timeout_seconds:
+            elif s.idle_timeout_seconds > 0 and now - self.last_speech_at >= s.idle_timeout_seconds:
                 self.finish("idle")
 
     # ------------------------------------------------------------ refined pass

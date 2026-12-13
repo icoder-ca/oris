@@ -12,7 +12,7 @@ import pytest
 
 from app.engines import soniox as soniox_module
 from app.engines.base import EngineError, SpeechActivity, StreamParams, Turn
-from app.engines.soniox import SonioxEngine, TurnAssembler, build_config
+from app.engines.soniox import CONTEXT_TEXT, SonioxEngine, TurnAssembler, build_config
 
 from .conftest import FRAME, drain, of_type, read_until, recv, send_audio, sign_in, start_message
 from .fake_soniox import API_KEY, END, FakeSoniox, ThreadedFakeSoniox, resp, tok, tr
@@ -46,12 +46,14 @@ def test_config_for_conversation_mode_is_two_way():
         "language_hints_strict": True,
         "enable_language_identification": True,
         "enable_endpoint_detection": True,
+        "endpoint_sensitivity": -0.4,
+        "max_endpoint_delay_ms": 3000,
         "translation": {"type": "two_way", "language_a": "en", "language_b": "es"},
         "context": {"general": [
             {"key": "setting", "value": "Live interpreted conversation between two people"},
             {"key": "languages", "value": "English and Spanish"},
             {"key": "translation style", "value": "formal and polite register"},
-        ]},
+        ], "text": CONTEXT_TEXT},
         "client_reference_id": "stream-1",
     }
     assert "api_key" not in config  # the key travels with the connection, never in the config

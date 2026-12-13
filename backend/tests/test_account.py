@@ -205,7 +205,7 @@ def test_defaults_match_the_contract():
     s = Settings(_env_file=None)
     assert (s.welcome_seconds, s.daily_seconds, s.plan_seconds, s.trip_seconds) == (1800, 300, 36000, 10800)
     assert (s.referral_bonus_seconds, s.grace_seconds, s.debit_tick_seconds) == (1800, 20, 10)
-    assert (s.idle_timeout_seconds, s.max_stream_seconds, s.low_balance_warning_seconds) == (90, 7200, 60)
+    assert (s.idle_timeout_seconds, s.max_stream_seconds, s.low_balance_warning_seconds) == (0, 17400, 60)
     assert (s.access_token_ttl_seconds, s.apple_bundle_id) == (3600, "com.xectalabs.oris")
     assert s.product_plans == {
         "com.xectalabs.oris.premium.annual": "annual",
